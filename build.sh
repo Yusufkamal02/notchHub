@@ -1,0 +1,106 @@
+#!/bin/bash
+# Builds NotchHub.app without Xcode (Swift Package + Command Line Tools).
+#   ./build.sh          release build -> build/NotchHub.app
+#   ./build.sh run      build, then (re)start the app
+#   ./build.sh debug    debug build
+set -euo pipefail
+cd "$(dirname "$0")"
+
+ROOT="$PWD"
+CONFIG="release"
+[[ "${1:-}" == "debug" ]] && CONFIG="debug"
+OUT="$ROOT/build"
+APP="$OUT/NotchHub.app"
+ADAPTER_SRC="$ROOT/Vendor/mediaremote-adapter"
+FW_BUILD="$OUT/MediaRemoteAdapter.framework"
+SIGN_DIR="$ROOT/.signing"
+KEYCHAIN="$SIGN_DIR/notchhub-signing.keychain-db"
+KC_PASS="notchhub-local"
+IDENTITY="NotchHub Local Signing"
+
+log() { printf '\033[1;34m==>\033[0m %s\n' "$*"; }
+
+# 1. Swift package ---------------------------------------------------------------
+log "swift build ($CONFIG)"
+swift build -c "$CONFIG" --arch arm64
+BIN="$(swift build -c "$CONFIG" --arch arm64 --show-bin-path)/NotchHub"
+
+# 2. MediaRemoteAdapter.framework (compiled with clang, no CMake needed) --------
+newest_src=$(find "$ADAPTER_SRC/src" "$ADAPTER_SRC/include" -type f -newer "$FW_BUILD/Versions/A/MediaRemoteAdapter" 2>/dev/null | head -1 || true)
+if [[ ! -f "$FW_BUILD/Versions/A/MediaRemoteAdapter" || -n "$newest_src" ]]; then
+  log "building MediaRemoteAdapter.framework"
+  rm -rf "$FW_BUILD"
+  mkdir -p "$FW_BUILD/Versions/A/Resources"
+  clang -dynamiclib -fobjc-arc -fvisibility=default -O2 \
+    -arch arm64 -arch x86_64 -mmacosx-version-min=14.0 \
+    -I"$ADAPTER_SRC/include" -I"$ADAPTER_SRC/src" \
+    "$ADAPTER_SRC"/src/adapter/*.m "$ADAPTER_SRC"/src/private/MediaRemote.m "$ADAPTER_SRC"/src/utility/*.m \
+    -framework Foundation -framework AppKit -framework UniformTypeIdentifiers \
+    -install_name @rpath/MediaRemoteAdapter.framework/Versions/A/MediaRemoteAdapter \
+    -o "$FW_BUILD/Versions/A/MediaRemoteAdapter"
+  cat > "$FW_BUILD/Versions/A/Resources/Info.plist" <<'PLIST'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleExecutable</key><string>MediaRemoteAdapter</string>
+<key>CFBundleIdentifier</key><string>com.vandenbe.MediaRemoteAdapter</string>
+<key>CFBundlePackageType</key><string>FMWK</string>
+<key>CFBundleShortVersionString</key><string>0.1</string>
+<key>CFBundleVersion</key><string>0.1.0</string>
+</dict></plist>
+PLIST
+  ln -sfn A "$FW_BUILD/Versions/Current"
+  ln -sfn Versions/Current/MediaRemoteAdapter "$FW_BUILD/MediaRemoteAdapter"
+  ln -sfn Versions/Current/Resources "$FW_BUILD/Resources"
+fi
+
+# 3. App bundle ------------------------------------------------------------------
+log "assembling $APP"
+rm -rf "$APP"
+mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APP/Contents/Frameworks"
+cp "$BIN" "$APP/Contents/MacOS/NotchHub"
+cp "$ROOT/Support/Info.plist" "$APP/Contents/Info.plist"
+cp "$ADAPTER_SRC/bin/mediaremote-adapter.pl" "$APP/Contents/Resources/"
+cp -R "$FW_BUILD" "$APP/Contents/Frameworks/"
+printf 'APPL????' > "$APP/Contents/PkgInfo"
+
+# 4. Signing ---------------------------------------------------------------------
+# A stable self-signed identity kept in a private keychain (NOT the login keychain),
+# so macOS keeps the Accessibility permission across rebuilds. Falls back to ad-hoc.
+ensure_identity() {
+  [[ -f "$KEYCHAIN" ]] && return 0
+  log "creating local signing identity in $KEYCHAIN"
+  mkdir -p "$SIGN_DIR"
+  local tmp; tmp="$(mktemp -d)"
+  openssl req -x509 -newkey rsa:2048 -nodes -days 3650 \
+    -keyout "$tmp/key.pem" -out "$tmp/cert.pem" -subj "/CN=$IDENTITY" \
+    -addext "extendedKeyUsage=critical,codeSigning" \
+    -addext "keyUsage=critical,digitalSignature" \
+    -addext "basicConstraints=critical,CA:false" >/dev/null 2>&1
+  openssl pkcs12 -export -out "$tmp/id.p12" -inkey "$tmp/key.pem" -in "$tmp/cert.pem" \
+    -passout pass:"$KC_PASS" -certpbe PBE-SHA1-3DES -keypbe PBE-SHA1-3DES -macalg sha1 >/dev/null 2>&1
+  security create-keychain -p "$KC_PASS" "$KEYCHAIN"
+  security set-keychain-settings "$KEYCHAIN"   # no auto-lock timeout
+  security unlock-keychain -p "$KC_PASS" "$KEYCHAIN"
+  security import "$tmp/id.p12" -k "$KEYCHAIN" -P "$KC_PASS" -T /usr/bin/codesign >/dev/null
+  security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KC_PASS" "$KEYCHAIN" >/dev/null 2>&1
+  rm -rf "$tmp"
+}
+
+SIGN_ARGS=(--sign -)
+if ensure_identity 2>/dev/null && security unlock-keychain -p "$KC_PASS" "$KEYCHAIN" 2>/dev/null; then
+  SIGN_ARGS=(--keychain "$KEYCHAIN" --sign "$IDENTITY")
+else
+  log "warning: falling back to ad-hoc signing (Accessibility may need re-granting after each build)"
+fi
+
+log "signing (${SIGN_ARGS[*]: -1})"
+codesign --force "${SIGN_ARGS[@]}" "$APP/Contents/Frameworks/MediaRemoteAdapter.framework"
+codesign --force "${SIGN_ARGS[@]}" --identifier com.yusufkamal.NotchHub "$APP"
+codesign --verify --deep "$APP" && log "built $APP"
+
+if [[ "${1:-}" == "run" ]]; then
+  pkill -x NotchHub 2>/dev/null && sleep 0.5 || true
+  open "$APP"
+  log "NotchHub started"
+fi

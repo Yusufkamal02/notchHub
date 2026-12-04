@@ -1,0 +1,242 @@
+import AppKit
+import SwiftUI
+
+/// Borderless, non-activating panel that can become key (for Esc) without activating the app.
+final class NotchPanel: NSPanel {
+    override var canBecomeKey: Bool { true }
+    override var canBecomeMain: Bool { false }
+}
+
+/// Owns the notch panel: geometry, hover/click behaviour, state transitions.
+final class NotchController {
+    static let shared = NotchController()
+
+    let model = NotchModel()
+    private(set) var panel: NotchPanel!
+    private var monitors: [Any] = []
+    private var hoverWork: DispatchWorkItem?
+    private var shrinkWork: DispatchWorkItem?
+    private var toastWork: DispatchWorkItem?
+    private var openedByHover = false
+    private var pinned = false
+    private var mouseInside = false
+    /// App that was frontmost when the notch opened (paste target).
+    private(set) var previousApp: NSRunningApplication?
+    /// Set while a drag that started in the notch is in progress.
+    var isDraggingOut = false
+
+    func start() {
+        let panel = NotchPanel(contentRect: .zero,
+                               styleMask: [.borderless, .nonactivatingPanel],
+                               backing: .buffered, defer: false)
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+        panel.hasShadow = false
+        panel.level = .statusBar
+        panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
+        panel.isMovable = false
+        panel.isFloatingPanel = true
+        panel.hidesOnDeactivate = false
+        panel.becomesKeyOnlyIfNeeded = false
+        panel.isReleasedWhenClosed = false
+
+        let host = NSHostingView(rootView: NotchRootView()
+            .environmentObject(model)
+            .environmentObject(AppSettings.shared)
+            .environmentObject(ClipboardStore.shared)
+            .environmentObject(NowPlayingService.shared)
+            .environmentObject(LyricsService.shared))
+        host.wantsLayer = true
+        host.layer?.backgroundColor = .clear
+        panel.contentView = host
+        self.panel = panel
+
+        updateGeometry()
+        resizeWindow(to: model.currentSize, immediate: true)
+        panel.orderFrontRegardless()
+
+        installMonitors()
+        NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification,
+                                               object: nil, queue: .main) { [weak self] _ in
+            self?.updateGeometry()
+            self?.resizeWindow(to: self?.model.currentSize ?? .zero, immediate: true)
+        }
+    }
+
+    // MARK: Geometry
+
+    var screen: NSScreen {
+        NSScreen.screens.first { screen in
+            guard let id = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID else { return false }
+            return CGDisplayIsBuiltin(id) != 0
+        } ?? NSScreen.main ?? NSScreen.screens[0]
+    }
+
+    private func updateGeometry() {
+        let s = screen
+        let top = s.safeAreaInsets.top
+        if top > 0, let left = s.auxiliaryTopLeftArea, let right = s.auxiliaryTopRightArea {
+            let width = s.frame.width - left.width - right.width
+            model.notchSize = CGSize(width: width, height: top)
+            model.hasNotch = true
+        } else {
+            let menuBar = s.frame.maxY - s.visibleFrame.maxY
+            model.notchSize = CGSize(width: 200, height: max(32, min(menuBar, 40)))
+            model.hasNotch = false
+        }
+    }
+
+    /// Screen rect occupied by a shape of the given size.
+    private func rect(for size: CGSize) -> NSRect {
+        let f = screen.frame
+        return NSRect(x: (f.midX - size.width / 2).rounded(), y: f.maxY - size.height,
+                      width: size.width.rounded(), height: size.height)
+    }
+
+    /// Grow the window immediately; shrink it only after the spring animation finished.
+    private func resizeWindow(to size: CGSize, immediate: Bool = false) {
+        shrinkWork?.cancel()
+        let target = rect(for: size)
+        let current = panel.frame
+        if immediate || (target.width >= current.width && target.height >= current.height) {
+            panel.setFrame(target, display: true)
+            return
+        }
+        let union = NSRect(x: min(target.minX, current.minX), y: min(target.minY, current.minY),
+                           width: max(target.width, current.width), height: max(target.height, current.height))
+        panel.setFrame(rect(for: union.size), display: true)
+        let work = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.panel.setFrame(self.rect(for: self.model.currentSize), display: true)
+        }
+        shrinkWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.55, execute: work)
+    }
+
+    // MARK: Transitions
+
+    var isExpanded: Bool { model.mode == .expanded }
+
+    func expand(module: Module? = nil, byHover: Bool = false) {
+        toastWork?.cancel()
+        if model.mode != .expanded {
+            let front = NSWorkspace.shared.frontmostApplication
+            if front?.bundleIdentifier != Bundle.main.bundleIdentifier { previousApp = front }
+        }
+        openedByHover = byHover
+        pinned = !byHover
+        withAnimation(.notch) {
+            if let module { model.module = module }
+            model.mode = .expanded
+        }
+        resizeWindow(to: model.currentSize)
+        if !byHover { panel.makeKey() }
+    }
+
+    func setModule(_ module: Module) {
+        pinned = true
+        withAnimation(.notch) { model.module = module }
+        resizeWindow(to: model.currentSize)
+    }
+
+    func collapse(restoreFocus: Bool = true) {
+        guard model.mode != .collapsed else { return }
+        let wasKey = panel.isKeyWindow
+        openedByHover = false
+        pinned = false
+        withAnimation(.notch) { model.mode = .collapsed }
+        resizeWindow(to: model.currentSize)
+        if wasKey && restoreFocus { previousApp?.activate() }
+    }
+
+    func toggle() {
+        isExpanded ? collapse() : expand()
+    }
+
+    func showToast(_ text: String, icon: String = "doc.on.clipboard") {
+        guard model.mode != .expanded else { return }
+        toastWork?.cancel()
+        model.toastText = text
+        model.toastIcon = icon
+        withAnimation(.notch) { model.mode = .toast }
+        resizeWindow(to: model.currentSize)
+        let work = DispatchWorkItem { [weak self] in
+            guard let self, self.model.mode == .toast else { return }
+            withAnimation(.notch) { self.model.mode = .collapsed }
+            self.resizeWindow(to: self.model.currentSize)
+        }
+        toastWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.2, execute: work)
+    }
+
+    func setLiveActivity(_ on: Bool) {
+        guard model.liveActivity != on else { return }
+        withAnimation(.notch) { model.liveActivity = on }
+        if model.mode == .collapsed { resizeWindow(to: model.currentSize) }
+    }
+
+    /// Temporarily hide the panel while dragging a card out over other apps.
+    func setPanelHiddenForDrag(_ hidden: Bool) {
+        NSAnimationContext.runAnimationGroup { ctx in
+            ctx.duration = 0.15
+            panel.animator().alphaValue = hidden ? 0 : 1
+        }
+    }
+
+    // MARK: Mouse & keyboard
+
+    private func installMonitors() {
+        let moveMask: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDragged]
+        if let m = NSEvent.addGlobalMonitorForEvents(matching: moveMask, handler: { [weak self] _ in
+            self?.mouseMoved()
+        }) { monitors.append(m) }
+        if let m = NSEvent.addLocalMonitorForEvents(matching: moveMask, handler: { [weak self] e in
+            self?.mouseMoved(); return e
+        }) { monitors.append(m) }
+
+        // Click outside (in another app) closes the expanded notch.
+        if let m = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown], handler: { [weak self] _ in
+            guard let self, self.isExpanded, !self.isDraggingOut else { return }
+            if !self.panel.frame.contains(NSEvent.mouseLocation) { self.collapse(restoreFocus: false) }
+        }) { monitors.append(m) }
+
+        // Any click inside pins the notch open (so hover-exit doesn't close it mid-drag).
+        if let m = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown], handler: { [weak self] e in
+            if e.window === self?.panel { self?.pinned = true }
+            return e
+        }) { monitors.append(m) }
+
+        if let m = NSEvent.addLocalMonitorForEvents(matching: [.keyDown], handler: { [weak self] e in
+            guard let self, e.window === self.panel else { return e }
+            if e.keyCode == 53 { // Esc
+                self.collapse()
+                return nil
+            }
+            return e
+        }) { monitors.append(m) }
+    }
+
+    private func mouseMoved() {
+        let inside = rect(for: model.currentSize).insetBy(dx: -2, dy: -2).contains(NSEvent.mouseLocation)
+        guard inside != mouseInside else { return }
+        mouseInside = inside
+        hoverWork?.cancel()
+        if inside {
+            guard model.mode != .expanded, AppSettings.shared.openOnHover, !isDraggingOut else { return }
+            let work = DispatchWorkItem { [weak self] in
+                guard let self, self.mouseInside, self.model.mode != .expanded else { return }
+                self.expand(byHover: true)
+            }
+            hoverWork = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25, execute: work)
+        } else {
+            guard isExpanded, openedByHover, !pinned, !isDraggingOut else { return }
+            let work = DispatchWorkItem { [weak self] in
+                guard let self, !self.mouseInside, self.openedByHover, !self.pinned else { return }
+                self.collapse()
+            }
+            hoverWork = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: work)
+        }
+    }
+}
