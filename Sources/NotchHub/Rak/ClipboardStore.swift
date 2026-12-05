@@ -7,7 +7,7 @@ final class ClipboardStore: ObservableObject {
     static let shared = ClipboardStore()
     static let maxItems = 100
 
-    @Published private(set) var items: [ClipboardItem] = []
+    @Published var items: [ClipboardItem] = []
     /// Selected item ids, in selection order (= paste order).
     @Published var selection: [UUID] = []
 

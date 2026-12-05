@@ -11,7 +11,7 @@ struct LyricLine: Identifiable, Equatable {
 final class LyricsService: ObservableObject {
     static let shared = LyricsService()
 
-    @Published private(set) var lines: [LyricLine] = []
+    @Published var lines: [LyricLine] = []
     @Published private(set) var trackKey = ""
 
     private var currentTask: Task<Void, Never>?

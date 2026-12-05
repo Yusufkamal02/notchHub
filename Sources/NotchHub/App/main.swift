@@ -89,6 +89,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func quit() { NSApp.terminate(nil) }
 }
 
+Snapshot.runIfRequested()
 let app = NSApplication.shared
 let delegate = AppDelegate()
 app.delegate = delegate

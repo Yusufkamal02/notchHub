@@ -95,7 +95,8 @@ else
 fi
 
 log "signing (${SIGN_ARGS[*]: -1})"
-codesign --force "${SIGN_ARGS[@]}" "$APP/Contents/Frameworks/MediaRemoteAdapter.framework"
+# The helper framework is loaded by /usr/bin/perl, which only accepts ad-hoc (or Apple) signed code.
+codesign --force --sign - "$APP/Contents/Frameworks/MediaRemoteAdapter.framework"
 codesign --force "${SIGN_ARGS[@]}" --identifier com.yusufkamal.NotchHub "$APP"
 codesign --verify --deep "$APP" && log "built $APP"
 

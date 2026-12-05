@@ -67,7 +67,7 @@ struct NowPlayingInfo: Equatable {
 final class NowPlayingService: ObservableObject {
     static let shared = NowPlayingService()
 
-    @Published private(set) var info = NowPlayingInfo()
+    @Published var info = NowPlayingInfo()
 
     private var process: Process?
     private var buffer = Data()
@@ -197,7 +197,6 @@ final class NowPlayingService: ObservableObject {
 
     private func resolveSource(_ n: inout NowPlayingInfo) {
         let id = n.parentBundleID.isEmpty ? n.bundleID : n.parentBundleID
-        let lowerTitle = (n.title + " " + n.album).lowercased()
         switch id {
         case "com.apple.Music", "com.apple.iTunes":
             n.source = .appleMusic
@@ -212,7 +211,6 @@ final class NowPlayingService: ObservableObject {
             let name = Self.appName(for: x) ?? L.t("media.browser")
             n.source = .browser(name)
             n.sourceName = name
-            _ = lowerTitle
         default:
             let name = Self.appName(for: id) ?? id
             n.source = id.isEmpty ? .none : .other(name)

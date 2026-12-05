@@ -100,6 +100,7 @@ struct TrackInfo: View {
                 .font(.system(size: titleSize, weight: .bold))
                 .foregroundStyle(.white)
                 .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
             Text([info.artist, info.album].filter { !$0.isEmpty }.joined(separator: " · "))
                 .font(.system(size: 13))
                 .foregroundStyle(Theme.secondary)
