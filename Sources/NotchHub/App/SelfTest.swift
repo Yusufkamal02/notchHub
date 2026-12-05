@@ -1,5 +1,7 @@
+import ApplicationServices
 import EventKit
 import Foundation
+import ServiceManagement
 
 /// `NotchHub --selftest-reminders <out.txt>`: round-trips a throwaway reminder through
 /// the same EventKitService calls the Tugas UI uses (add → complete → uncomplete →
@@ -8,6 +10,17 @@ import Foundation
 enum SelfTest {
     static func runIfRequested() {
         let args = CommandLine.arguments
+        // `--status <out.txt>`: permission and login-item state as the app sees it.
+        if let i = args.firstIndex(of: "--status"), i + 1 < args.count {
+            let lines = [
+                "accessibility=\(AXIsProcessTrusted())",
+                "calendar=\(EKEventStore.authorizationStatus(for: .event).rawValue)",
+                "reminders=\(EKEventStore.authorizationStatus(for: .reminder).rawValue)",
+                "loginItem=\(SMAppService.mainApp.status.rawValue)",
+            ]
+            try? lines.joined(separator: "\n").write(toFile: args[i + 1], atomically: true, encoding: .utf8)
+            exit(0)
+        }
         guard let i = args.firstIndex(of: "--selftest-reminders"), i + 1 < args.count else { return }
         let out = URL(fileURLWithPath: args[i + 1])
         var log: [String] = []
