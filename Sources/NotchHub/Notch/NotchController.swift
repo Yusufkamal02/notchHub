@@ -212,7 +212,7 @@ final class NotchController {
         }) { monitors.append(m) }
 
         // Any click inside pins the notch open (so hover-exit doesn't close it mid-drag).
-        if let m = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown], handler: { [weak self] e in
+        if let m = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown], handler: { [weak self] e in
             if e.window === self?.panel { self?.pinned = true }
             return e
         }) { monitors.append(m) }
@@ -220,7 +220,13 @@ final class NotchController {
         if let m = NSEvent.addLocalMonitorForEvents(matching: [.keyDown], handler: { [weak self] e in
             guard let self, e.window === self.panel else { return e }
             if e.keyCode == 53 { // Esc
+                if TasksUIState.shared.editingID != nil { return e } // cancels the inline rename
                 self.collapse()
+                return nil
+            }
+            // ⌫ / Delete removes the selected reminder, unless a text field is being typed in.
+            if (e.keyCode == 51 || e.keyCode == 117), self.model.module == .tasks,
+               !(self.panel.firstResponder is NSText), TasksUIState.shared.deleteSelected() {
                 return nil
             }
             return e

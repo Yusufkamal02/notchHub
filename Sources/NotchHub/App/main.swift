@@ -111,6 +111,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func quit() { NSApp.terminate(nil) }
 }
 
+SelfTest.runIfRequested()
 Snapshot.runIfRequested()
 let app = NSApplication.shared
 let delegate = AppDelegate()

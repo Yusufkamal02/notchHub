@@ -10,6 +10,51 @@ enum TaskFilter: Hashable {
 final class TasksUIState: ObservableObject {
     static let shared = TasksUIState()
     @Published var focusRequest = 0
+    /// Selected row (⌫ deletes it).
+    @Published var selectedID: String?
+    /// Row being renamed inline.
+    @Published var editingID: String?
+    @Published var showCompleted = false
+    /// Ticked rows that stay visible briefly before they move to "Selesai" (like Reminders).
+    @Published var pendingDone: Set<String> = []
+
+    func toggle(_ r: EKReminder) {
+        let id = r.calendarItemIdentifier
+        let ek = EventKitService.shared
+        if r.isCompleted {
+            ek.setCompleted(r, false)
+            return
+        }
+        if pendingDone.contains(id) {          // un-tick within the grace period
+            pendingDone.remove(id)
+            return
+        }
+        pendingDone.insert(id)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in
+            guard let self, self.pendingDone.contains(id) else { return }
+            ek.setCompleted(r, true)
+            withAnimation(.easeOut(duration: 0.25)) { _ = self.pendingDone.remove(id) }
+        }
+    }
+
+    func delete(_ r: EKReminder) {
+        let id = r.calendarItemIdentifier
+        pendingDone.remove(id)
+        if selectedID == id { selectedID = nil }
+        if editingID == id { editingID = nil }
+        if EventKitService.shared.delete(r) {
+            NotchController.shared.showToast(tr("Pengingat dihapus", "Reminder deleted"), icon: "trash")
+        }
+    }
+
+    /// ⌫ / Delete on the selected row. Returns true when handled.
+    func deleteSelected() -> Bool {
+        guard editingID == nil, let id = selectedID else { return false }
+        let ek = EventKitService.shared
+        guard let r = (ek.reminders + ek.completed).first(where: { $0.calendarItemIdentifier == id }) else { return false }
+        delete(r)
+        return true
+    }
 }
 
 struct TasksModuleView: View {
@@ -26,6 +71,17 @@ struct TasksModuleView: View {
         case .all: return ek.reminders
         case .priority: return ek.reminders.filter { $0.priority >= 1 && $0.priority <= 4 }
         case .list(let id): return ek.reminders.filter { $0.calendar.calendarIdentifier == id }
+        }
+    }
+
+    private func doneItems(_ f: TaskFilter) -> [EKReminder] {
+        let startOfDay = Calendar.current.startOfDay(for: Date())
+        switch f {
+        case .today: return ek.completed.filter { ($0.completionDate ?? .distantPast) >= startOfDay }
+        case .scheduled: return ek.completed.filter { $0.dueDateComponents != nil }
+        case .all: return ek.completed
+        case .priority: return ek.completed.filter { $0.priority >= 1 && $0.priority <= 4 }
+        case .list(let id): return ek.completed.filter { $0.calendar.calendarIdentifier == id }
         }
     }
 
@@ -125,6 +181,7 @@ struct TasksModuleView: View {
 
     private var list: some View {
         let rows = items(filter)
+        let done = ui.showCompleted ? doneItems(filter) : []
         return Card(padding: 12) {
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
@@ -132,6 +189,18 @@ struct TasksModuleView: View {
                     Spacer()
                     Text(tr("\(ek.completedToday) selesai hari ini", "\(ek.completedToday) done today"))
                         .font(.system(size: 11.5)).foregroundStyle(Theme.secondary)
+                    Button {
+                        withAnimation(.easeOut(duration: 0.2)) { ui.showCompleted.toggle() }
+                    } label: {
+                        Label(ui.showCompleted ? tr("Sembunyikan selesai", "Hide completed") : tr("Tampilkan selesai", "Show completed"),
+                              systemImage: ui.showCompleted ? "eye.slash" : "eye")
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .foregroundStyle(color(filter))
+                            .padding(.horizontal, 8).padding(.vertical, 3)
+                            .background(Capsule().fill(color(filter).opacity(0.15)))
+                            .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
                 }
                 HStack(spacing: 8) {
                     Image(systemName: "plus.circle.fill").foregroundStyle(color(filter))
@@ -149,7 +218,7 @@ struct TasksModuleView: View {
                 .padding(.horizontal, 10)
                 .frame(height: 30)
                 .background(RoundedRectangle(cornerRadius: 8).fill(Theme.field))
-                if rows.isEmpty {
+                if rows.isEmpty && done.isEmpty {
                     VStack(spacing: 6) {
                         Image(systemName: "checkmark.circle").font(.system(size: 26)).foregroundStyle(Theme.tertiary)
                         Text(tr("Semua beres", "All done")).font(.system(size: 12)).foregroundStyle(Theme.secondary)
@@ -162,6 +231,17 @@ struct TasksModuleView: View {
                                 ReminderRow(reminder: r)
                                 Divider().overlay(Color.white.opacity(0.06)).padding(.leading, 32)
                             }
+                            if !done.isEmpty {
+                                HStack {
+                                    SectionLabel(text: tr("Selesai · \(done.count)", "Completed · \(done.count)"))
+                                    Spacer()
+                                }
+                                .padding(.top, 10).padding(.bottom, 2)
+                                ForEach(done, id: \.calendarItemIdentifier) { r in
+                                    ReminderRow(reminder: r)
+                                    Divider().overlay(Color.white.opacity(0.06)).padding(.leading, 32)
+                                }
+                            }
                         }
                     }
                 }
@@ -172,42 +252,116 @@ struct TasksModuleView: View {
 
 struct ReminderRow: View {
     let reminder: EKReminder
-    @Local private var checked = false
+    @ObservedObject var ui = TasksUIState.shared
+    @Local private var hovering = false
+    @Local private var draft = ""
+    @FocusState private var editFocused: Bool
+
+    private var id: String { reminder.calendarItemIdentifier }
+    private var isDone: Bool { reminder.isCompleted || ui.pendingDone.contains(id) }
+    private var isSelected: Bool { ui.selectedID == id }
+    private var isEditing: Bool { ui.editingID == id }
 
     var body: some View {
         let color = reminder.calendar.swiftColor
         HStack(alignment: .top, spacing: 10) {
-            Button {
-                checked = true
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { EventKitService.shared.complete(reminder) }
-            } label: {
+            Button { ui.toggle(reminder) } label: {
                 ZStack {
-                    Circle().stroke(color, lineWidth: 1.6)
-                    if checked { Circle().fill(color).padding(3) }
+                    Circle().stroke(isDone ? color : color.opacity(0.9), lineWidth: 1.6)
+                    if isDone {
+                        Circle().fill(color).padding(3)
+                    }
                 }
                 .frame(width: 18, height: 18)
+                .padding(5)                      // bigger target than the 18 pt ring
+                .contentShape(Rectangle())       // hit-test the whole circle, not just its stroke
             }
             .buttonStyle(.plain)
-            .padding(.top, 1)
+            .padding(.top, -4).padding(.leading, -5).padding(.trailing, -5)
+            .help(isDone ? tr("Tandai belum selesai", "Mark as not done") : tr("Tandai selesai", "Mark as done"))
+
             VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 4) {
-                    if reminder.priority >= 1 && reminder.priority <= 4 {
-                        Text("!!!").font(.system(size: 12, weight: .bold)).foregroundStyle(Theme.orange)
+                if isEditing {
+                    TextField("", text: $draft)
+                        .textFieldStyle(.plain)
+                        .font(.system(size: 13))
+                        .foregroundStyle(.white)
+                        .focused($editFocused)
+                        .onSubmit { finishEdit(save: true) }
+                        .onExitCommand { finishEdit(save: false) }
+                        .onAppear {
+                            draft = reminder.title ?? ""
+                            DispatchQueue.main.async { editFocused = true }
+                        }
+                        .onChange(of: editFocused) { _, focused in if !focused && isEditing { finishEdit(save: true) } }
+                } else {
+                    HStack(spacing: 4) {
+                        if reminder.priority >= 1 && reminder.priority <= 4 {
+                            Text("!!!").font(.system(size: 12, weight: .bold)).foregroundStyle(Theme.orange)
+                        }
+                        Text(reminder.title ?? "")
+                            .font(.system(size: 13))
+                            .foregroundStyle(isDone ? Theme.secondary : .white)
+                            .strikethrough(isDone, color: Theme.secondary)
+                            .lineLimit(1)
                     }
-                    Text(reminder.title ?? "").font(.system(size: 13)).foregroundStyle(.white).lineLimit(1)
                 }
                 if let due = EventKitService.dueDate(reminder) {
-                    let overdue = due < Calendar.current.startOfDay(for: Date())
+                    let overdue = !isDone && due < Calendar.current.startOfDay(for: Date())
                     Text(dueText(due))
                         .font(.system(size: 11))
                         .foregroundStyle(overdue ? Theme.red : Theme.secondary)
                 }
             }
-            Spacer()
+            Spacer(minLength: 6)
+            if hovering || isSelected {
+                Button { ui.delete(reminder) } label: {
+                    Image(systemName: "trash")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(Theme.red)
+                        .frame(width: 24, height: 20)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help(tr("Hapus", "Delete"))
+            }
             Text(reminder.calendar.title).font(.system(size: 10.5)).foregroundStyle(color.opacity(0.8))
         }
         .padding(.vertical, 6)
-        .opacity(checked ? 0.5 : 1)
+        .padding(.horizontal, 6)
+        .background(RoundedRectangle(cornerRadius: 7).fill(isSelected ? Color.white.opacity(0.08) : .clear))
+        .opacity(isDone && !reminder.isCompleted ? 0.6 : 1)
+        .contentShape(Rectangle())
+        .onHover { hovering = $0 }
+        .onTapGesture(count: 2) { startEdit() }
+        .onTapGesture { ui.selectedID = isSelected ? nil : id }
+        .contextMenu {
+            Button(isDone ? tr("Tandai belum selesai", "Mark as Not Done") : tr("Tandai selesai", "Mark as Done")) { ui.toggle(reminder) }
+            Button(tr("Ubah nama", "Rename")) { startEdit() }
+            Menu(tr("Tenggat", "Due date")) {
+                Button(tr("Hari ini", "Today")) { EventKitService.shared.setDue(reminder, days: 0) }
+                Button(tr("Besok", "Tomorrow")) { EventKitService.shared.setDue(reminder, days: 1) }
+                Button(tr("Minggu depan", "Next week")) { EventKitService.shared.setDue(reminder, days: 7) }
+                Divider()
+                Button(tr("Tanpa tenggat", "No due date")) { EventKitService.shared.setDue(reminder, days: nil) }
+            }
+            Button(reminder.priority >= 1 && reminder.priority <= 4 ? tr("Hapus tanda", "Unflag") : tr("Tandai penting", "Flag")) {
+                EventKitService.shared.togglePriority(reminder)
+            }
+            Divider()
+            Button(tr("Hapus", "Delete"), role: .destructive) { ui.delete(reminder) }
+        }
+    }
+
+    private func startEdit() {
+        ui.selectedID = id
+        ui.editingID = id
+    }
+
+    private func finishEdit(save: Bool) {
+        guard isEditing else { return }
+        if save, draft != reminder.title { EventKitService.shared.rename(reminder, to: draft) }
+        ui.editingID = nil
     }
 
     private func dueText(_ d: Date) -> String {

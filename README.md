@@ -82,7 +82,11 @@ Timer fokus 25/5/15 (preset 15/25/45/60 menit atau atur sendiri), target fokus, 
 Grid bulan (hari ini lingkaran merah, titik warna kalender) dan agenda hari terpilih dengan jam, judul, lokasi. Data dari app Kalender (iCloud/Google/Exchange yang sudah ditambahkan di Mac), diperbarui langsung. Toast "… mulai 5 menit lagi".
 
 ### Tugas
-Gaya Pengingat: kotak Hari Ini / Terjadwal / Semua / Ditandai, "Daftar Saya", centang untuk menyelesaikan (tersinkron ke iPhone), tenggat lewat berwarna merah, tambah cepat. Catatan: "Ditandai" memakai prioritas, karena tanda (flag) Pengingat tidak dibuka oleh EventKit.
+Gaya Pengingat: kotak Hari Ini / Terjadwal / Semua / Ditandai, "Daftar Saya", dan tambah cepat. Tenggat lewat berwarna merah. Semua perubahan langsung tersimpan ke app Pengingat dan tersinkron ke iPhone.
+- **Centang** lingkaran untuk menyelesaikan. Item dicoret dan tetap terlihat sebentar (klik lagi untuk membatalkan), lalu pindah ke bagian **Selesai**. Tombol **Tampilkan selesai** menampilkan tugas yang selesai dalam 30 hari terakhir; klik lingkarannya untuk mengembalikan.
+- **Hapus**: ikon tempat sampah saat kursor di atas baris (atau baris terpilih), klik kanan → **Hapus**, atau pilih baris lalu tekan **⌫**.
+- **Ubah**: klik dua kali untuk mengganti nama (Enter simpan, Esc batal). Klik kanan juga berisi **Tenggat** (Hari ini / Besok / Minggu depan / Tanpa tenggat) dan **Tandai penting**.
+- Catatan: "Ditandai" memakai prioritas, karena tanda (flag) Pengingat tidak dibuka oleh EventKit.
 
 ### Catatan
 10–12 catatan terbaru dari Notes.app (judul, tanggal, cuplikan), isi catatan terpilih, tombol "Buka di Catatan", dan kolom catatan cepat yang membuat catatan baru. Diperbarui tiap 3 menit di latar belakang.
@@ -124,6 +128,8 @@ docs/health-shortcut.md       panduan Shortcut iPhone untuk Kesehatan
 Support/Info.plist
 build.sh
 ```
+
+Uji Pengingat sungguhan (membuat, mencentang, mengganti nama, lalu menghapus satu pengingat uji): `open -n -W build/NotchHub.app --args --selftest-reminders /tmp/hasil.txt`.
 
 Cek tampilan tanpa izin perekaman layar: `.build/debug/NotchHub --snapshot /tmp/notchhub-snap` membuat PNG setiap state dengan data contoh (tidak menyentuh riwayat asli).
 

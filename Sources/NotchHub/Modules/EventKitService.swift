@@ -15,6 +15,8 @@ final class EventKitService: ObservableObject {
     @Published private(set) var events: [EKEvent] = []
     @Published private(set) var reminders: [EKReminder] = []
     @Published private(set) var completedToday: Int = 0
+    /// Reminders completed in the last 30 days (newest first), for "Tampilkan selesai".
+    @Published private(set) var completed: [EKReminder] = []
     @Published private(set) var reminderLists: [EKCalendar] = []
     @Published var month: Date = Calendar.current.startOfDay(for: Date())
 
@@ -141,32 +143,104 @@ final class EventKitService: ObservableObject {
             DispatchQueue.main.async { self?.reminders = sorted }
         }
         let startOfDay = Calendar.current.startOfDay(for: Date())
-        let done = store.predicateForCompletedReminders(withCompletionDateStarting: startOfDay, ending: Date().addingTimeInterval(60), calendars: nil)
+        let since = Calendar.current.date(byAdding: .day, value: -30, to: startOfDay)!
+        let done = store.predicateForCompletedReminders(withCompletionDateStarting: since, ending: Date().addingTimeInterval(60), calendars: nil)
         store.fetchReminders(matching: done) { [weak self] items in
-            DispatchQueue.main.async { self?.completedToday = items?.count ?? 0 }
+            let list = (items ?? []).sorted { ($0.completionDate ?? .distantPast) > ($1.completionDate ?? .distantPast) }
+            let today = list.filter { ($0.completionDate ?? .distantPast) >= startOfDay }.count
+            DispatchQueue.main.async {
+                self?.completed = list
+                self?.completedToday = today
+            }
         }
     }
 
-    func complete(_ r: EKReminder) {
-        r.isCompleted = true
-        try? store.save(r, commit: true)
-        withAnimation(.easeOut(duration: 0.25)) {
-            reminders.removeAll { $0.calendarItemIdentifier == r.calendarItemIdentifier }
-        }
-        completedToday += 1
+    /// The live copy of a reminder (objects from an earlier fetch can be stale).
+    private func fresh(_ r: EKReminder) -> EKReminder? {
+        store.calendarItem(withIdentifier: r.calendarItemIdentifier) as? EKReminder ?? r
     }
 
-    func addReminder(_ title: String, list: EKCalendar?, dueToday: Bool) {
+    @discardableResult
+    private func commit(_ what: String, _ r: EKReminder, _ change: (EKReminder) -> Void) -> Bool {
+        guard let live = fresh(r) else { return false }
+        change(live)
+        do {
+            try store.save(live, commit: true)
+            loadReminders()
+            return true
+        } catch {
+            NSLog("NotchHub: reminder \(what) failed: \(error.localizedDescription)")
+            NotchController.shared.showToast(tr("Gagal menyimpan ke Pengingat", "Couldn't save to Reminders"), icon: "exclamationmark.triangle")
+            loadReminders()
+            return false
+        }
+    }
+
+    @discardableResult
+    func setCompleted(_ r: EKReminder, _ done: Bool) -> Bool {
+        commit("complete", r) { $0.isCompleted = done }
+    }
+
+    @discardableResult
+    func rename(_ r: EKReminder, to title: String) -> Bool {
         let t = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !t.isEmpty, hasReminders else { return }
+        guard !t.isEmpty else { return false }
+        return commit("rename", r) { $0.title = t }
+    }
+
+    /// `days` from today, or nil to clear the due date.
+    @discardableResult
+    func setDue(_ r: EKReminder, days: Int?) -> Bool {
+        commit("due", r) { live in
+            if let days, let d = Calendar.current.date(byAdding: .day, value: days, to: Date()) {
+                live.dueDateComponents = Calendar.current.dateComponents([.year, .month, .day], from: d)
+            } else {
+                live.dueDateComponents = nil
+            }
+        }
+    }
+
+    @discardableResult
+    func togglePriority(_ r: EKReminder) -> Bool {
+        commit("priority", r) { $0.priority = ($0.priority >= 1 && $0.priority <= 4) ? 0 : 1 }
+    }
+
+    @discardableResult
+    func delete(_ r: EKReminder) -> Bool {
+        guard let live = fresh(r) else { return false }
+        do {
+            try store.remove(live, commit: true)
+            withAnimation(.easeOut(duration: 0.2)) {
+                reminders.removeAll { $0.calendarItemIdentifier == r.calendarItemIdentifier }
+                completed.removeAll { $0.calendarItemIdentifier == r.calendarItemIdentifier }
+            }
+            loadReminders()
+            return true
+        } catch {
+            NSLog("NotchHub: reminder delete failed: \(error.localizedDescription)")
+            NotchController.shared.showToast(tr("Gagal menghapus pengingat", "Couldn't delete reminder"), icon: "exclamationmark.triangle")
+            return false
+        }
+    }
+
+    @discardableResult
+    func addReminder(_ title: String, list: EKCalendar?, dueToday: Bool) -> EKReminder? {
+        let t = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty, hasReminders else { return nil }
         let r = EKReminder(eventStore: store)
         r.title = t
         r.calendar = list ?? store.defaultCalendarForNewReminders()
         if dueToday {
             r.dueDateComponents = Calendar.current.dateComponents([.year, .month, .day], from: Date())
         }
-        try? store.save(r, commit: true)
+        do {
+            try store.save(r, commit: true)
+        } catch {
+            NSLog("NotchHub: reminder add failed: \(error.localizedDescription)")
+            return nil
+        }
         loadReminders()
+        return r
     }
 
     static func dueDate(_ r: EKReminder) -> Date? { r.dueDateComponents?.date }
