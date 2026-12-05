@@ -12,8 +12,8 @@ final class EventKitService: ObservableObject {
     @Published private(set) var eventsAccess = EKEventStore.authorizationStatus(for: .event)
     @Published private(set) var remindersAccess = EKEventStore.authorizationStatus(for: .reminder)
     /// Events of the visible month (± a week), sorted.
-    @Published private(set) var events: [EKEvent] = []
-    @Published private(set) var reminders: [EKReminder] = []
+    @Published var events: [EKEvent] = []   // settable for Snapshot
+    @Published var reminders: [EKReminder] = []   // settable for Snapshot
     @Published private(set) var completedToday: Int = 0
     /// Reminders completed in the last 30 days (newest first), for "Tampilkan selesai".
     @Published private(set) var completed: [EKReminder] = []
@@ -74,6 +74,7 @@ final class EventKitService: ObservableObject {
     }
 
     func reload() {
+        if Self.forceGranted { return }   // Snapshot: keep the sample data
         eventsAccess = EKEventStore.authorizationStatus(for: .event)
         remindersAccess = EKEventStore.authorizationStatus(for: .reminder)
         if hasEvents { loadEvents() }

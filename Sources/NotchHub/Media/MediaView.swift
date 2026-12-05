@@ -47,11 +47,14 @@ struct Artwork: View {
 
     var body: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: size * 0.09).fill(Theme.cardRaised)
             if let image {
                 Image(nsImage: image).resizable().aspectRatio(contentMode: .fill)
             } else {
-                Image(systemName: "music.note").font(.system(size: size * 0.3)).foregroundStyle(Theme.tertiary)
+                // Browsers (Safari, YouTube Music web, …) often send no artwork.
+                LinearGradient(colors: [Color(white: 0.22), Color(white: 0.09)], startPoint: .topLeading, endPoint: .bottomTrailing)
+                Image(systemName: "music.note")
+                    .font(.system(size: size * 0.36, weight: .semibold))
+                    .foregroundStyle(Color.white.opacity(0.55))
             }
         }
         .frame(width: size, height: size)
@@ -272,5 +275,26 @@ private struct LyricsScroller: View {
             }
             .onAppear { proxy.scrollTo(max(0, current), anchor: .center) }
         }
+    }
+}
+
+extension NSImage {
+    /// True for artwork that is effectively empty: fully transparent or a single flat colour
+    /// (some browsers send a black or blank square instead of no artwork).
+    var isBlankArtwork: Bool {
+        guard let cg = cgImage(forProposedRect: nil, context: nil, hints: nil) else { return true }
+        let n = 8
+        var px = [UInt8](repeating: 0, count: n * n * 4)
+        guard let ctx = CGContext(data: &px, width: n, height: n, bitsPerComponent: 8, bytesPerRow: n * 4,
+                                  space: CGColorSpaceCreateDeviceRGB(),
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+        ctx.interpolationQuality = .medium
+        ctx.draw(cg, in: CGRect(x: 0, y: 0, width: n, height: n))
+        var lo = 255.0, hi = 0.0, alpha = 0.0
+        for i in stride(from: 0, to: px.count, by: 4) {
+            let l = 0.299 * Double(px[i]) + 0.587 * Double(px[i + 1]) + 0.114 * Double(px[i + 2])
+            lo = min(lo, l); hi = max(hi, l); alpha += Double(px[i + 3])
+        }
+        return alpha / Double(n * n) < 25 || hi - lo < 8
     }
 }

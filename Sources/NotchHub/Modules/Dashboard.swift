@@ -10,17 +10,21 @@ struct DashboardView: View {
     @ObservedObject var screen = ScreenTimeTracker.shared
 
     var body: some View {
-        Grid(horizontalSpacing: 10, verticalSpacing: 10) {
-            GridRow {
-                widget(.calendar) { nextEvent }
-                widget(.pomodoro) { pomodoroWidget }
-                widget(.media) { nowPlaying }.gridCellColumns(2)
+        // Fixed column widths derived from the panel width: a Grid sizes its columns from
+        // the cells' ideal widths, so a long event title used to push it past the panel.
+        let gap: CGFloat = 10
+        let col = ((NotchModel.expandedWidth - 40) - gap * 3) / 4
+        VStack(spacing: gap) {
+            HStack(spacing: gap) {
+                widget(.calendar) { nextEvent }.frame(width: col)
+                widget(.pomodoro) { pomodoroWidget }.frame(width: col)
+                widget(.media) { nowPlaying }.frame(width: col * 2 + gap)
             }
-            GridRow {
-                widget(.dayprogress) { dayProgress }
-                widget(.tasks) { tasksWidget }
-                widget(.health) { healthWidget }
-                widget(.weather) { weatherWidget }
+            HStack(spacing: gap) {
+                widget(.dayprogress) { dayProgress }.frame(width: col)
+                widget(.tasks) { tasksWidget }.frame(width: col)
+                widget(.health) { healthWidget }.frame(width: col)
+                widget(.weather) { weatherWidget }.frame(width: col)
             }
         }
         .padding(.horizontal, 20)
@@ -35,11 +39,12 @@ struct DashboardView: View {
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(Theme.secondary)
             content()
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
         .padding(12)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(RoundedRectangle(cornerRadius: 18).fill(Theme.card))
+        .clipShape(RoundedRectangle(cornerRadius: 18))
         .contentShape(RoundedRectangle(cornerRadius: 18))
         .onTapGesture { NotchController.shared.setModule(m) }
     }
@@ -55,7 +60,7 @@ struct DashboardView: View {
                     RoundedRectangle(cornerRadius: 2).fill(ev.calendar.swiftColor).frame(width: 4, height: 34)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(ev.title ?? "").font(.system(size: 15, weight: .bold)).foregroundStyle(.white).lineLimit(2)
-                        Text(eventTime(ev)).font(.system(size: 12, weight: .medium)).foregroundStyle(ev.calendar.swiftColor)
+                        Text(eventTime(ev)).font(.system(size: 12, weight: .medium)).foregroundStyle(ev.calendar.swiftColor).lineLimit(1)
                     }
                 }
                 Spacer(minLength: 0)
@@ -78,10 +83,10 @@ struct DashboardView: View {
             .onTapGesture { pomodoro.toggle() }
             VStack(alignment: .leading, spacing: 2) {
                 Text(pomodoro.timeText).font(.system(size: 22, weight: .bold).monospacedDigit()).foregroundStyle(.white)
-                    .lineLimit(1).minimumScaleFactor(0.6).fixedSize()
+                    .lineLimit(1).minimumScaleFactor(0.6)
                 Text(pomodoro.phase.title).font(.system(size: 11.5, weight: .semibold)).foregroundStyle(pomodoro.phase.color)
                 Text(tr("\(pomodoro.sessionsToday) sesi hari ini", "\(pomodoro.sessionsToday) sessions today"))
-                    .font(.system(size: 11)).foregroundStyle(Theme.tertiary).lineLimit(1).fixedSize()
+                    .font(.system(size: 11)).foregroundStyle(Theme.tertiary).lineLimit(1)
             }
         }
     }
@@ -171,7 +176,7 @@ struct DashboardView: View {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("\(Int(w.temp.rounded()))°").font(.system(size: 30, weight: .light)).foregroundStyle(.white)
-                    Text(WeatherService.text(w.code)).font(.system(size: 12, weight: .semibold)).foregroundStyle(.white)
+                    Text(WeatherService.text(w.code)).font(.system(size: 12, weight: .semibold)).foregroundStyle(.white).lineLimit(1)
                     Text("\(w.place) · H:\(Int(w.high.rounded()))° L:\(Int(w.low.rounded()))°")
                         .font(.system(size: 11)).foregroundStyle(Theme.secondary).lineLimit(1)
                 }

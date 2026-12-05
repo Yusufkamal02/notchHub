@@ -1,3 +1,4 @@
+import EventKit
 import AppKit
 import SwiftUI
 
@@ -14,6 +15,7 @@ enum Snapshot {
         NSApp.setActivationPolicy(.prohibited)
         seed()
         EventKitService.forceGranted = true
+        if ProcessInfo.processInfo.environment["SNAP_LONG"] != nil { seedLongEventKit() }
 
         let model = NotchController.shared.model
         model.notchSize = CGSize(width: 185, height: 32)
@@ -49,10 +51,37 @@ enum Snapshot {
             ClipboardStore.shared.selection = Array(ClipboardStore.shared.items.prefix(3).map(\.id).reversed()) }
         render("4-media-lyrics") { model.module = .media }
         render("5-media-nolyrics") { LyricsService.shared.lines = [] }
+        // EventKit's own async fetch (no access from a shell) may have cleared the sample data.
+        if ProcessInfo.processInfo.environment["SNAP_LONG"] != nil { seedLongEventKit() }
         let only = ProcessInfo.processInfo.environment["SNAP_ONLY"]
         for m in Module.allCases where m != .rak && m != .media && (only == nil || only == m.rawValue) {
             render("m-\(m.rawValue)") { model.module = m }
         }
+        // Overflow check: lay every state out at the panel size and report anything that
+        // asks for more room than it is given.
+        var overflow = 0
+        func measure<V: View>(_ name: String, _ view: V, _ size: CGSize) {
+            let host = NSHostingController(rootView: view
+                .environmentObject(model).environmentObject(AppSettings.shared).environmentObject(ClipboardStore.shared)
+                .environmentObject(NowPlayingService.shared).environmentObject(LyricsService.shared))
+            let fit = host.sizeThatFits(in: size)
+            let bad = fit.width > size.width + 0.5 || fit.height > size.height + 0.5
+            if bad { overflow += 1 }
+            print("\(bad ? "OVERFLOW" : "ok      ") \(name): needs \(Int(fit.width))×\(Int(fit.height)) of \(Int(size.width))×\(Int(size.height))")
+        }
+        model.mode = .expanded
+        for m in Module.allCases {
+            model.module = m
+            let content = CGSize(width: NotchModel.expandedWidth, height: m.height - model.notchSize.height - 2 - 44)
+            measure("module \(m.rawValue)", ModuleContent(module: m), content)
+            measure("header \(m.rawValue)", HeaderView().padding(.horizontal, 28), CGSize(width: NotchModel.expandedWidth, height: 60))
+        }
+        model.mode = .collapsed; model.liveActivity = true
+        measure("collapsed", CollapsedView(), model.currentSize)
+        model.mode = .toast
+        measure("toast", ToastView(), model.currentSize)
+        print("overflow count: \(overflow)")
+
         for item in ClipboardStore.shared.items { if let t = item.thumbName, t.hasPrefix("snapshot-") {
             try? FileManager.default.removeItem(at: ClipboardStore.shared.baseDir.appendingPathComponent("Thumbs/\(t)")) } }
         exit(0)
@@ -106,7 +135,7 @@ enum Snapshot {
         ClipboardStore.shared.items = items
 
         var info = NowPlayingInfo()
-        info.title = "Lagu Contoh yang Cukup Panjang"
+        info.title = "Lagu Contoh yang Cukup Panjang Sekali Sampai Tidak Muat di Satu Baris Kartu"
         info.artist = "Penyanyi"
         info.album = "Album 2026"
         info.duration = 214
@@ -136,5 +165,31 @@ enum Snapshot {
             "Baris lirik pertama di sini", "Baris kedua mulai terdengar", "Ini baris yang sedang dinyanyikan sekarang",
             "Lalu baris berikutnya datang", "Dan satu baris lagi", "Penutup bait pertama",
         ].enumerated().map { LyricLine(id: $0.offset, time: Double(20 + $0.offset * 12), text: $0.element) }
+    }
+
+    /// Long real-world titles (unsaved objects, nothing touches the user's data).
+    private static func seedLongEventKit() {
+        let ek = EventKitService.shared
+        let cal = EKCalendar(for: .event, eventStore: ek.store)
+        cal.title = "Kerja"; cal.color = .systemBlue
+        let ev = EKEvent(eventStore: ek.store)
+        ev.calendar = cal
+        ev.title = "Webinar sedang berlangsung! Login sekarang untuk mengikuti sesi tanya jawab bersama pembicara"
+        ev.startDate = Date().addingTimeInterval(-600); ev.endDate = Date().addingTimeInterval(3000)
+        ek.events = [ev]
+        let rcal = EKCalendar(for: .reminder, eventStore: ek.store)
+        rcal.title = "Pengingat"; rcal.color = .systemOrange
+        let r = EKReminder(eventStore: ek.store)
+        r.calendar = rcal
+        r.title = "Membuat Konten Animasi 3D Electrical Engineering untuk presentasi akhir semester dan portofolio"
+        var due = Calendar.current.dateComponents([.year, .month, .day], from: Date())
+        due.calendar = Calendar.current
+        r.dueDateComponents = due
+        ek.reminders = [r]
+        var w = WeatherNow()
+        w.place = "Kabupaten Sukoharjo, Jawa Tengah"; w.temp = 32; w.feels = 36; w.humidity = 70; w.code = 1
+        w.high = 33; w.low = 24; w.uv = 7; w.rainChance = 20
+        w.hours = (0..<10).map { HourForecast(id: $0, time: Date().addingTimeInterval(Double($0) * 3600), temp: 30, code: 1, isDay: true, rain: 10) }
+        WeatherService.shared.now = w
     }
 }

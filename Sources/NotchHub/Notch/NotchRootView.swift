@@ -171,25 +171,34 @@ struct ExpandedView: View {
             HeaderView()
                 .padding(.horizontal, 28)
                 .padding(.top, model.notchSize.height + 2)
-            Group {
-                switch model.module {
-                case .rak: RakView()
-                case .media: MediaView()
-                case .pomodoro: PomodoroView()
-                case .calendar: CalendarModuleView()
-                case .tasks: TasksModuleView()
-                case .dayprogress: DayProgressView()
-                case .weather: WeatherView()
-                case .notes: NotesModuleView()
-                case .screentime: ScreenTimeView()
-                case .health: HealthView()
-                case .dashboard: DashboardView()
-                case .shortcuts: ShortcutsView()
-                case .settings: SettingsModuleView()
-                default: ComingSoonView(module: model.module)
-                }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            ModuleContent(module: model.module)
+            .frame(width: NotchModel.expandedWidth)
+            .frame(maxHeight: .infinity)
+            .clipped()
+        }
+        .frame(width: NotchModel.expandedWidth)
+    }
+}
+
+struct ModuleContent: View {
+    let module: Module
+
+    var body: some View {
+        switch module {
+        case .rak: RakView()
+        case .media: MediaView()
+        case .pomodoro: PomodoroView()
+        case .calendar: CalendarModuleView()
+        case .tasks: TasksModuleView()
+        case .dayprogress: DayProgressView()
+        case .weather: WeatherView()
+        case .notes: NotesModuleView()
+        case .screentime: ScreenTimeView()
+        case .health: HealthView()
+        case .dashboard: DashboardView()
+        case .shortcuts: ShortcutsView()
+        case .settings: SettingsModuleView()
+        default: ComingSoonView(module: module)
         }
     }
 }
@@ -213,6 +222,7 @@ struct HeaderView: View {
                 Text(model.module.title)
                     .font(.system(size: 17, weight: .bold))
                     .foregroundStyle(.white)
+                    .lineLimit(1)
                 Text(subtitle)
                     .font(.system(size: 11))
                     .foregroundStyle(Theme.secondary)

@@ -179,7 +179,7 @@ final class NowPlayingService: ObservableObject {
         if let art = state["artworkData"] as? String {
             if art != lastArtworkString {
                 lastArtworkString = art
-                cachedArtwork = Data(base64Encoded: art).flatMap(NSImage.init(data:))
+                cachedArtwork = Data(base64Encoded: art).flatMap(NSImage.init(data:)).flatMap { $0.isBlankArtwork ? nil : $0 }
             }
             n.artwork = cachedArtwork
         } else if n.title == info.title && n.artist == info.artist {
