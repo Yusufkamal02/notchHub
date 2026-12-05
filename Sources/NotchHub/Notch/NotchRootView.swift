@@ -178,6 +178,8 @@ struct ExpandedView: View {
                 case .pomodoro: PomodoroView()
                 case .calendar: CalendarModuleView()
                 case .tasks: TasksModuleView()
+                case .dayprogress: DayProgressView()
+                case .weather: WeatherView()
                 case .settings: SettingsModuleView()
                 default: ComingSoonView(module: model.module)
                 }

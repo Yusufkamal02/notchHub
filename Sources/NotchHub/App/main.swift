@@ -10,6 +10,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NotchController.shared.start()
         ClipboardStore.shared.start()
         NowPlayingService.shared.start()
+        WeatherService.shared.start()
 
         registerHotKeys()
         buildStatusItem()
