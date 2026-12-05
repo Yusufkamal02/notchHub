@@ -115,7 +115,7 @@ final class NotchController {
             self.panel.setFrame(self.rect(for: self.model.currentSize), display: true)
         }
         shrinkWork = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.55, execute: work)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.65, execute: work)
     }
 
     // MARK: Transitions

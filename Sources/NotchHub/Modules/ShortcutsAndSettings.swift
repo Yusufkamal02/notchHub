@@ -5,22 +5,25 @@ import SwiftUI
 // MARK: - Pintasan (keyboard shortcuts)
 
 struct ShortcutsView: View {
-    private var globals: [(String, String)] {
-        HotKeyCenter.shared.entries.map { ($0.keys, $0.title()) }
-    }
+    /// ⌃⌥1…4 open a module; everything else is a general shortcut.
+    private var entries: [(String, String)] { HotKeyCenter.shared.entries.map { ($0.keys, $0.title()) } }
+    private var general: [(String, String)] { entries.filter { !($0.0.last?.isNumber ?? false) } }
+    private var modules: [(String, String)] { entries.filter { $0.0.last?.isNumber ?? false } }
 
     private var inNotch: [(String, String)] {
         [("Esc", tr("Tutup notch", "Close the notch")),
          ("↩", tr("Tempel (di Rak)", "Paste (in Shelf)")),
-         (tr("Klik", "Click"), tr("Pilih kartu Rak · nomor = urutan tempel", "Select Shelf card · number = paste order")),
-         (tr("Seret", "Drag"), tr("Kartu Rak ke app lain / file ke notch", "Shelf card to any app / files onto notch")),
-         (tr("Arahkan", "Hover"), tr("Buka notch (bisa dimatikan di Pengaturan)", "Open the notch (can be turned off)"))]
+         ("⌫", tr("Hapus tugas terpilih", "Delete selected task")),
+         (tr("Klik", "Click"), tr("Pilih kartu Rak · nomor = urutan", "Select Shelf card · number = order")),
+         (tr("Seret", "Drag"), tr("Kartu Rak ke app lain / file ke notch", "Shelf card to apps / files onto notch")),
+         (tr("Arahkan", "Hover"), tr("Buka notch (bisa dimatikan)", "Open the notch (can be turned off)"))]
     }
 
     var body: some View {
-        HStack(alignment: .top, spacing: 14) {
-            column(tr("Global (di app mana pun)", "Global (in any app)"), globals)
-            column(tr("Di dalam notch", "Inside the notch"), inNotch)
+        HStack(alignment: .top, spacing: 12) {
+            column(tr("Global (di app mana pun)", "Global (in any app)"), general).frame(maxWidth: .infinity)
+            column(tr("Buka modul", "Open a module"), modules).frame(width: 250)
+            column(tr("Di dalam notch", "Inside the notch"), inNotch).frame(maxWidth: .infinity)
         }
         .padding(.horizontal, 20)
         .padding(.top, 4)
@@ -29,22 +32,26 @@ struct ShortcutsView: View {
 
     private func column(_ title: String, _ rows: [(String, String)]) -> some View {
         Card(padding: 12) {
-            VStack(alignment: .leading, spacing: 5) {
+            VStack(alignment: .leading, spacing: 6) {
                 SectionLabel(text: title)
                 ForEach(Array(rows.enumerated()), id: \.offset) { _, r in
                     HStack(spacing: 10) {
                         Text(r.0)
-                            .font(.system(size: 12, weight: .semibold, design: .rounded))
+                            .font(.system(size: 11.5, weight: .semibold, design: .rounded))
                             .foregroundStyle(.white)
-                            .padding(.horizontal, 8)
-                            .frame(minWidth: 70, minHeight: 20)
+                            .lineLimit(1)
+                            .padding(.horizontal, 6)
+                            .frame(width: 66, height: 20)
                             .background(RoundedRectangle(cornerRadius: 6).fill(Theme.cardRaised))
                             .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.white.opacity(0.12)))
-                        Text(r.1).font(.system(size: 12.5)).foregroundStyle(.white.opacity(0.9)).lineLimit(1)
+                        Text(r.1).font(.system(size: 12)).foregroundStyle(.white.opacity(0.9))
+                            .lineLimit(1).truncationMode(.tail)
                         Spacer(minLength: 0)
                     }
                 }
+                Spacer(minLength: 0)
             }
+            .frame(maxHeight: .infinity, alignment: .top)
         }
     }
 }

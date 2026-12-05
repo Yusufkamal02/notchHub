@@ -13,7 +13,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         WeatherService.shared.start()
         ScreenTimeTracker.shared.start()
 
-        registerHotKeys()
+        Self.registerHotKeys()
         buildStatusItem()
 
         if !Accessibility.isTrusted {
@@ -30,7 +30,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ScreenTimeTracker.shared.save()
     }
 
-    private func registerHotKeys() {
+    static func registerHotKeys() {
         let hk = HotKeyCenter.shared
         hk.register(keyCode: kVK_Space, modifiers: optionKey, keys: "⌥ Space",
                     title: { tr("Buka / tutup notch", "Open / close the notch") }) { NotchController.shared.toggle() }

@@ -14,6 +14,7 @@ enum Snapshot {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
         seed()
+        AppDelegate.registerHotKeys()   // real entries for the Pintasan module
         EventKitService.forceGranted = true
         if ProcessInfo.processInfo.environment["SNAP_LONG"] != nil { seedLongEventKit() }
 
@@ -72,7 +73,7 @@ enum Snapshot {
         model.mode = .expanded
         for m in Module.allCases {
             model.module = m
-            let content = CGSize(width: NotchModel.expandedWidth, height: m.height - model.notchSize.height - 2 - 44)
+            let content = CGSize(width: NotchModel.expandedWidth, height: model.contentHeight(for: m))
             measure("module \(m.rawValue)", ModuleContent(module: m), content)
             measure("header \(m.rawValue)", HeaderView().padding(.horizontal, 28), CGSize(width: NotchModel.expandedWidth, height: 60))
         }

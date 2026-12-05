@@ -170,13 +170,24 @@ struct ExpandedView: View {
         VStack(spacing: 0) {
             HeaderView()
                 .padding(.horizontal, 28)
+                .frame(height: NotchModel.headerHeight)
                 .padding(.top, model.notchSize.height + 2)
-            ModuleContent(module: model.module)
-            .frame(width: NotchModel.expandedWidth)
-            .frame(maxHeight: .infinity)
+            // Each module gets exactly its own height, pinned to the top, so switching
+            // modules is a cross-fade inside a smoothly resizing notch; content that is
+            // too tall is clipped at the bottom instead of pushing the header up.
+            ZStack(alignment: .top) {
+                let m = model.module
+                ModuleContent(module: m)
+                    .frame(width: NotchModel.expandedWidth, height: model.contentHeight(for: m), alignment: .top)
+                    .id(m)
+                    .transition(.opacity)
+            }
+            .frame(width: NotchModel.expandedWidth, alignment: .top)
+            .frame(maxHeight: .infinity, alignment: .top)
             .clipped()
         }
         .frame(width: NotchModel.expandedWidth)
+        .frame(maxHeight: .infinity, alignment: .top)
     }
 }
 

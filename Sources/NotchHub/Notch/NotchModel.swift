@@ -83,6 +83,9 @@ final class NotchModel: ObservableObject {
     @Published var liveActivity = false
 
     static let expandedWidth: CGFloat = 1040
+    static let headerHeight: CGFloat = 44
+    /// Room below the header for a module's content.
+    func contentHeight(for m: Module) -> CGFloat { m.height - (notchSize.height + 2) - Self.headerHeight }
     static let wingWidth: CGFloat = 84
 
     var collapsedSize: CGSize {
