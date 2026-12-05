@@ -13,6 +13,7 @@ cd ~/Developer/NotchHub
 
 - `./build.sh` – hanya build → `build/NotchHub.app`
 - `./build.sh debug` – build debug
+- `./build.sh install` – build, salin ke `/Applications`, lalu jalankan dari sana (pakai ini juga untuk memperbarui versi yang terpasang)
 - Supaya permanen, salin `build/NotchHub.app` ke `/Applications` lalu buka dari sana.
 - Jika nanti Xcode terpasang: `open Package.swift` membuka proyek di Xcode (untuk mengedit). Tetap gunakan `./build.sh` untuk membuat `.app`, karena skrip itu yang memasang Info.plist, adapter Now Playing, dan tanda tangan.
 

@@ -3,6 +3,7 @@
 #   ./build.sh          release build -> build/NotchHub.app
 #   ./build.sh run      build, then (re)start the app
 #   ./build.sh debug    debug build
+#   ./build.sh install  build, copy to /Applications, then (re)start it from there
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -100,6 +101,14 @@ log "signing (${SIGN_ARGS[*]: -1})"
 codesign --force --sign - "$APP/Contents/Frameworks/MediaRemoteAdapter.framework"
 codesign --force "${SIGN_ARGS[@]}" --identifier com.yusufkamal.NotchHub "$APP"
 codesign --verify --deep "$APP" && log "built $APP"
+
+if [[ "${1:-}" == "install" ]]; then
+  pkill -x NotchHub 2>/dev/null && sleep 0.5 || true
+  rm -rf /Applications/NotchHub.app
+  cp -R "$APP" /Applications/
+  open /Applications/NotchHub.app
+  log "installed /Applications/NotchHub.app and started it"
+fi
 
 if [[ "${1:-}" == "run" ]]; then
   pkill -x NotchHub 2>/dev/null && sleep 0.5 || true
