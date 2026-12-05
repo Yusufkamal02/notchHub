@@ -176,6 +176,8 @@ struct ExpandedView: View {
                 case .rak: RakView()
                 case .media: MediaView()
                 case .pomodoro: PomodoroView()
+                case .calendar: CalendarModuleView()
+                case .tasks: TasksModuleView()
                 case .settings: SettingsModuleView()
                 default: ComingSoonView(module: model.module)
                 }
@@ -213,15 +215,15 @@ struct HeaderView: View {
 
             HStack(spacing: 2) {
                 ForEach(AppSettings.shared.visibleModules) { m in
-                    Button { NotchController.shared.setModule(m) } label: {
-                        Image(systemName: m.icon)
-                            .font(.system(size: 12.5, weight: .semibold))
-                            .foregroundStyle(model.module == m ? Color.black : Theme.secondary)
-                            .frame(width: 30, height: 26)
-                            .background(Capsule().fill(model.module == m ? Color.white : Color.clear))
-                            .contentShape(Capsule())
+                    let selected = model.module == m
+                    ZStack {
+                        Capsule().fill(selected ? Color.white : Color.clear)
+                        TabIcon(name: m.icon, color: selected ? .black : NSColor(white: 0.62, alpha: 1))
                     }
-                    .buttonStyle(.plain)
+                    .frame(width: 30, height: 26)
+                    .contentShape(Capsule())
+                    .onTapGesture { NotchController.shared.setModule(m) }
+                    .id("\(m.rawValue)-\(selected)")
                     .help(m.title)
                 }
             }
@@ -307,5 +309,31 @@ struct SettingsModuleView: View {
         }
         .padding(14)
         .background(RoundedRectangle(cornerRadius: 14).fill(Theme.card))
+    }
+}
+
+
+/// Header tab icon drawn from a pre-tinted NSImage, so its colour never depends on
+/// SwiftUI's symbol rendering state.
+struct TabIcon: View {
+    let name: String
+    let color: NSColor
+
+    var body: some View {
+        Image(nsImage: Self.image(name, color))
+    }
+
+    private static var cache: [String: NSImage] = [:]
+
+    static func image(_ name: String, _ color: NSColor) -> NSImage {
+        let key = "\(name)|\(color)"
+        if let img = cache[key] { return img }
+        let config = NSImage.SymbolConfiguration(pointSize: 12.5, weight: .semibold)
+            .applying(.init(paletteColors: [color]))
+        let img = NSImage(systemSymbolName: name, accessibilityDescription: nil)?
+            .withSymbolConfiguration(config) ?? NSImage()
+        img.isTemplate = false
+        cache[key] = img
+        return img
     }
 }

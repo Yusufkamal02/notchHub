@@ -13,6 +13,7 @@ enum Snapshot {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
         seed()
+        EventKitService.forceGranted = true
 
         let model = NotchController.shared.model
         model.notchSize = CGSize(width: 185, height: 32)
@@ -34,7 +35,7 @@ enum Snapshot {
             let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
             window.contentView = host
             host.layoutSubtreeIfNeeded()
-            RunLoop.current.run(until: Date().addingTimeInterval(0.6))
+            RunLoop.current.run(until: Date().addingTimeInterval(Double(ProcessInfo.processInfo.environment["SNAP_WAIT"] ?? "0.6") ?? 0.6))
             host.layoutSubtreeIfNeeded()
             guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { return }
             host.cacheDisplay(in: host.bounds, to: rep)

@@ -33,6 +33,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         hk.register(keyCode: kVK_ANSI_V, modifiers: cmdKey | shiftKey) { PasteService.shared.pasteSelectionOrLast() }
         hk.register(keyCode: kVK_ANSI_V, modifiers: controlKey | optionKey) { PasteService.shared.startQueue() }
         hk.register(keyCode: kVK_ANSI_P, modifiers: controlKey | optionKey) { PomodoroTimer.shared.toggle() }
+        hk.register(keyCode: kVK_ANSI_T, modifiers: controlKey | optionKey) {
+            NotchController.shared.expand(module: .tasks)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { TasksUIState.shared.focusRequest += 1 }
+        }
     }
 
     // MARK: Menu bar
