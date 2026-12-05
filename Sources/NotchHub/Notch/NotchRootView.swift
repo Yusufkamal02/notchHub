@@ -21,14 +21,16 @@ struct NotchRootView: View {
                     CollapsedView()
                         .contentShape(Rectangle())
                         .onTapGesture { NotchController.shared.expand() }
+                        .transition(.notchSmall)
                 case .toast:
                     ToastView()
                         .onTapGesture { NotchController.shared.expand(module: .rak) }
+                        .transition(.notchSmall)
                 case .expanded:
                     ExpandedView()
+                        .transition(.notchExpanded)
                 }
             }
-            .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .top)))
         }
         .frame(width: size.width, height: size.height)
         .clipShape(NotchShape(bottomRadius: model.cornerRadius))
@@ -44,6 +46,35 @@ struct NotchRootView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .environment(\.colorScheme, .dark)
         .id(settings.language) // re-render strings when the language changes
+    }
+}
+
+// MARK: - Transitions
+
+extension AnyTransition {
+    /// Expanded content: appears once the shape is about 70 % open, growing down from the
+    /// top edge; leaves quickly so it never lingers while the shape shrinks.
+    static var notchExpanded: AnyTransition {
+        .asymmetric(
+            insertion: .opacity.combined(with: .scale(scale: 0.96, anchor: .top))
+                .animation(.easeOut(duration: 0.2).delay(0.14).speed(NotchTiming.speed)),
+            removal: .opacity.animation(.easeIn(duration: 0.1).speed(NotchTiming.speed)))
+    }
+
+    /// Pill / toast content: fades in after the shape has mostly shrunk back.
+    static var notchSmall: AnyTransition {
+        .asymmetric(
+            insertion: .opacity.animation(.easeOut(duration: 0.15).delay(0.18).speed(NotchTiming.speed)),
+            removal: .opacity.animation(.easeIn(duration: 0.08).speed(NotchTiming.speed)))
+    }
+
+    /// Module switch: old content is gone (0.1 s) before the new one starts (at 0.1 s),
+    /// so the two are never visible together.
+    static var moduleSwap: AnyTransition {
+        .asymmetric(
+            insertion: .opacity.combined(with: .offset(y: -6))
+                .animation(.easeOut(duration: 0.18).delay(0.1).speed(NotchTiming.speed)),
+            removal: .opacity.animation(.easeIn(duration: 0.1).speed(NotchTiming.speed)))
     }
 }
 
@@ -180,7 +211,7 @@ struct ExpandedView: View {
                 ModuleContent(module: m)
                     .frame(width: NotchModel.expandedWidth, height: model.contentHeight(for: m), alignment: .top)
                     .id(m)
-                    .transition(.opacity)
+                    .transition(.moduleSwap)
             }
             .frame(width: NotchModel.expandedWidth, alignment: .top)
             .frame(maxHeight: .infinity, alignment: .top)
@@ -230,15 +261,20 @@ struct HeaderView: View {
     var body: some View {
         HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 1) {
+                // The header stays put while switching modules; only its words change, at
+                // once, so two titles are never drawn over each other.
                 Text(model.module.title)
                     .font(.system(size: 17, weight: .bold))
                     .foregroundStyle(.white)
                     .lineLimit(1)
+                    .contentTransition(.identity)
                 Text(subtitle)
                     .font(.system(size: 11))
                     .foregroundStyle(Theme.secondary)
                     .lineLimit(1)
+                    .contentTransition(.identity)
             }
+            .transaction { $0.animation = nil }
             Spacer(minLength: 20)
 
             HStack(spacing: 2) {

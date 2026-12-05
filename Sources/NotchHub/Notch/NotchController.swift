@@ -17,7 +17,6 @@ final class NotchController {
     private(set) var panel: NotchPanel!
     private var monitors: [Any] = []
     private var hoverWork: DispatchWorkItem?
-    private var shrinkWork: DispatchWorkItem?
     private var toastWork: DispatchWorkItem?
     private var openedByHover = false
     private var pinned = false
@@ -55,14 +54,14 @@ final class NotchController {
         self.panel = panel
 
         updateGeometry()
-        resizeWindow(to: model.currentSize, immediate: true)
+        layoutWindow()
         panel.orderFrontRegardless()
 
         installMonitors()
         NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification,
                                                object: nil, queue: .main) { [weak self] _ in
             self?.updateGeometry()
-            self?.resizeWindow(to: self?.model.currentSize ?? .zero, immediate: true)
+            self?.layoutWindow()
         }
     }
 
@@ -90,32 +89,36 @@ final class NotchController {
         NSLog("NotchHub: screen frame=\(NSStringFromRect(s.frame)) visible=\(NSStringFromRect(s.visibleFrame)) safeTop=\(top) notch=\(model.hasNotch) size=\(NSStringFromSize(model.notchSize))")
     }
 
-    /// Screen rect occupied by a shape of the given size.
+    /// Screen rect occupied by a shape of the given size (top edge flush with the screen).
     private func rect(for size: CGSize) -> NSRect {
         let f = screen.frame
         return NSRect(x: (f.midX - size.width / 2).rounded(), y: f.maxY - size.height,
                       width: size.width.rounded(), height: size.height)
     }
 
-    /// Grow the window immediately; shrink it only after the spring animation finished.
-    private func resizeWindow(to size: CGSize, immediate: Bool = false) {
-        shrinkWork?.cancel()
-        let target = rect(for: size)
-        let current = panel.frame
-        if immediate || (target.width >= current.width && target.height >= current.height) {
-            panel.setFrame(target, display: true)
-            NSLog("NotchHub: panel frame=\(NSStringFromRect(panel.frame))")
-            return
-        }
-        let union = NSRect(x: min(target.minX, current.minX), y: min(target.minY, current.minY),
-                           width: max(target.width, current.width), height: max(target.height, current.height))
-        panel.setFrame(rect(for: union.size), display: true)
-        let work = DispatchWorkItem { [weak self] in
-            guard let self else { return }
-            self.panel.setFrame(self.rect(for: self.model.currentSize), display: true)
-        }
-        shrinkWork = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.65, execute: work)
+    /// Where the black shape is (or is heading to) on screen.
+    var shapeFrame: NSRect { rect(for: model.currentSize) }
+
+    /// The panel never moves or resizes: it is as big as the largest state, pinned to the
+    /// top centre of the screen, and the black shape grows and shrinks inside it in
+    /// SwiftUI. So there is no window-frame animation that could fight the spring.
+    static func windowSize(for model: NotchModel) -> CGSize {
+        let maxHeight = Module.allCases.map(\.height).max() ?? 440
+        let wings = model.notchSize.width + NotchModel.wingWidth * 2
+        return CGSize(width: max(NotchModel.expandedWidth, model.toastSize.width, wings),
+                      height: max(maxHeight, model.toastSize.height))
+    }
+
+    private func layoutWindow() {
+        panel.setFrame(rect(for: Self.windowSize(for: model)), display: true)
+        updateMousePassthrough()
+        NSLog("NotchHub: panel frame=\(NSStringFromRect(panel.frame))")
+    }
+
+    /// Clicks and drags outside the black shape go to whatever is underneath.
+    func updateMousePassthrough(at point: NSPoint = NSEvent.mouseLocation) {
+        let ignore = !shapeFrame.insetBy(dx: -2, dy: -2).contains(point)
+        if panel.ignoresMouseEvents != ignore { panel.ignoresMouseEvents = ignore }
     }
 
     // MARK: Transitions
@@ -134,14 +137,14 @@ final class NotchController {
             if let module { model.module = module }
             model.mode = .expanded
         }
-        resizeWindow(to: model.currentSize)
+        updateMousePassthrough()
         if !byHover { panel.makeKey() }
     }
 
     func setModule(_ module: Module) {
         pinned = true
         withAnimation(.notch) { model.module = module }
-        resizeWindow(to: model.currentSize)
+        updateMousePassthrough()
     }
 
     func collapse(restoreFocus: Bool = true) {
@@ -150,7 +153,7 @@ final class NotchController {
         openedByHover = false
         pinned = false
         withAnimation(.notch) { model.mode = .collapsed }
-        resizeWindow(to: model.currentSize)
+        updateMousePassthrough()
         if wasKey && restoreFocus { previousApp?.activate() }
     }
 
@@ -164,11 +167,11 @@ final class NotchController {
         model.toastText = text
         model.toastIcon = icon
         withAnimation(.notch) { model.mode = .toast }
-        resizeWindow(to: model.currentSize)
+        updateMousePassthrough()
         let work = DispatchWorkItem { [weak self] in
             guard let self, self.model.mode == .toast else { return }
             withAnimation(.notch) { self.model.mode = .collapsed }
-            self.resizeWindow(to: self.model.currentSize)
+            self.updateMousePassthrough()
         }
         toastWork = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.2, execute: work)
@@ -183,7 +186,7 @@ final class NotchController {
     func setLiveActivity(_ on: Bool) {
         guard model.liveActivity != on else { return }
         withAnimation(.notch) { model.liveActivity = on }
-        if model.mode == .collapsed { resizeWindow(to: model.currentSize) }
+        if model.mode == .collapsed { updateMousePassthrough() }
     }
 
     /// Temporarily hide the panel while dragging a card out over other apps.
@@ -208,7 +211,7 @@ final class NotchController {
         // Click outside (in another app) closes the expanded notch.
         if let m = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown], handler: { [weak self] _ in
             guard let self, self.isExpanded, !self.isDraggingOut else { return }
-            if !self.panel.frame.contains(NSEvent.mouseLocation) { self.collapse(restoreFocus: false) }
+            if !self.shapeFrame.contains(NSEvent.mouseLocation) { self.collapse(restoreFocus: false) }
         }) { monitors.append(m) }
 
         // Any click inside pins the notch open (so hover-exit doesn't close it mid-drag).
@@ -234,7 +237,8 @@ final class NotchController {
     }
 
     private func mouseMoved() {
-        let inside = rect(for: model.currentSize).insetBy(dx: -2, dy: -2).contains(NSEvent.mouseLocation)
+        updateMousePassthrough()
+        let inside = shapeFrame.insetBy(dx: -2, dy: -2).contains(NSEvent.mouseLocation)
         guard inside != mouseInside else { return }
         mouseInside = inside
         hoverWork?.cancel()

@@ -21,5 +21,11 @@ enum Theme {
 extension Animation {
     /// Critically damped (no overshoot): the notch grows and shrinks smoothly from the
     /// top edge instead of bouncing past its target size.
-    static let notch = Animation.spring(response: 0.38, dampingFraction: 1.0)
+    static var notch: Animation { Animation.spring(response: 0.36, dampingFraction: 1.0).speed(NotchTiming.speed) }
+}
+
+/// Global speed of the notch's animations: 1 in the app; the --animtest harness slows
+/// everything down so it can sample each transition densely.
+enum NotchTiming {
+    static var speed: Double = 1
 }

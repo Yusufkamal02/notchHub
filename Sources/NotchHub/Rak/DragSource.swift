@@ -93,7 +93,8 @@ final class DragSourceView: NSView, NSDraggingSource {
     func draggingSession(_ session: NSDraggingSession, movedTo screenPoint: NSPoint) {
         // Fade the notch out once the cursor leaves it, so targets underneath are reachable.
         guard let panel = window else { return }
-        let outside = !panel.frame.contains(screenPoint)
+        NotchController.shared.updateMousePassthrough(at: screenPoint)
+        let outside = !NotchController.shared.shapeFrame.contains(screenPoint)
         if outside && panel.alphaValue > 0.5 {
             NotchController.shared.setPanelHiddenForDrag(true)
         } else if !outside && panel.alphaValue < 0.5 {
