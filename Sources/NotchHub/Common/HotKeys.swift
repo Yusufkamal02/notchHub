@@ -5,16 +5,26 @@ import Carbon.HIToolbox
 final class HotKeyCenter {
     static let shared = HotKeyCenter()
 
+    struct Entry: Identifiable {
+        let id: UInt32
+        let keys: String
+        let title: () -> String
+    }
+
     private var handlers: [UInt32: () -> Void] = [:]
+    /// Registered shortcuts, for the Pintasan module.
+    private(set) var entries: [Entry] = []
     private var refs: [EventHotKeyRef] = []
     private var nextID: UInt32 = 1
     private var installed = false
 
-    func register(keyCode: Int, modifiers: Int, action: @escaping () -> Void) {
+    func register(keyCode: Int, modifiers: Int, keys: String = "", title: @escaping () -> String = { "" },
+                  action: @escaping () -> Void) {
         installIfNeeded()
         let id = nextID
         nextID += 1
         handlers[id] = action
+        entries.append(Entry(id: id, keys: keys, title: title))
         var ref: EventHotKeyRef?
         let hkID = EventHotKeyID(signature: OSType(0x4E544842) /* NTHB */, id: id)
         let status = RegisterEventHotKey(UInt32(keyCode), UInt32(modifiers), hkID,

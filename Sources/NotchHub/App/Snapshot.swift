@@ -118,6 +118,20 @@ enum Snapshot {
         info.sourceName = "Apple Music"
         info.artwork = swatch(.systemPurple, "music.note")
         NowPlayingService.shared.info = info
+        var usage = DayUsage()
+        let sample: [(String, String, Double, UsageCategory)] = [
+            ("com.microsoft.VSCode", "Visual Studio Code", 9200, .productive), ("com.google.Chrome", "Google Chrome", 6100, .other),
+            ("net.whatsapp.WhatsApp", "WhatsApp", 2400, .social), ("com.apple.Notes", "Notes", 1300, .productive),
+            ("com.spotify.client", "Spotify", 900, .social)]
+        for (id, name, secs, cat) in sample {
+            usage.apps[id] = secs; usage.names[id] = name
+            for h in 8...16 { usage.hourly[h, default: [:]][cat.rawValue, default: 0] += secs / Double(9 + (h % 3)) }
+        }
+        ScreenTimeTracker.shared.setPreview(usage, average: 17000)
+        if ProcessInfo.processInfo.environment["SNAP_HEALTH"] != nil {
+            HealthStore.shared.setPreview(HealthData(steps: 6842, moveKcal: 320, moveGoal: 500, exerciseMin: 22, exerciseGoal: 30,
+                                                     standHours: 7, standGoal: 12, sleepMinutes: 412, updatedAt: "2026-12-05T08:00:00+07:00"))
+        }
         LyricsService.shared.lines = [
             "Baris lirik pertama di sini", "Baris kedua mulai terdengar", "Ini baris yang sedang dinyanyikan sekarang",
             "Lalu baris berikutnya datang", "Dan satu baris lagi", "Penutup bait pertama",

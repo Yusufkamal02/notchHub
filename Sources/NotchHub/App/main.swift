@@ -11,6 +11,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ClipboardStore.shared.start()
         NowPlayingService.shared.start()
         WeatherService.shared.start()
+        ScreenTimeTracker.shared.start()
 
         registerHotKeys()
         buildStatusItem()
@@ -26,17 +27,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         NowPlayingService.shared.stop()
+        ScreenTimeTracker.shared.save()
     }
 
     private func registerHotKeys() {
         let hk = HotKeyCenter.shared
-        hk.register(keyCode: kVK_Space, modifiers: optionKey) { NotchController.shared.toggle() }
-        hk.register(keyCode: kVK_ANSI_V, modifiers: cmdKey | shiftKey) { PasteService.shared.pasteSelectionOrLast() }
-        hk.register(keyCode: kVK_ANSI_V, modifiers: controlKey | optionKey) { PasteService.shared.startQueue() }
-        hk.register(keyCode: kVK_ANSI_P, modifiers: controlKey | optionKey) { PomodoroTimer.shared.toggle() }
-        hk.register(keyCode: kVK_ANSI_T, modifiers: controlKey | optionKey) {
+        hk.register(keyCode: kVK_Space, modifiers: optionKey, keys: "⌥ Space",
+                    title: { tr("Buka / tutup notch", "Open / close the notch") }) { NotchController.shared.toggle() }
+        hk.register(keyCode: kVK_ANSI_V, modifiers: cmdKey | shiftKey, keys: "⌘ ⇧ V",
+                    title: { tr("Tempel item Rak terpilih (atau terakhir)", "Paste selected (or last) Shelf item") }) {
+            PasteService.shared.pasteSelectionOrLast()
+        }
+        hk.register(keyCode: kVK_ANSI_V, modifiers: controlKey | optionKey, keys: "⌃ ⌥ V",
+                    title: { tr("Mulai mode Antrian tempel", "Start paste queue mode") }) { PasteService.shared.startQueue() }
+        hk.register(keyCode: kVK_ANSI_P, modifiers: controlKey | optionKey, keys: "⌃ ⌥ P",
+                    title: { tr("Mulai / jeda Pomodoro", "Start / pause Pomodoro") }) { PomodoroTimer.shared.toggle() }
+        hk.register(keyCode: kVK_ANSI_T, modifiers: controlKey | optionKey, keys: "⌃ ⌥ T",
+                    title: { tr("Tambah tugas baru (Pengingat)", "Add a new task (Reminders)") }) {
             NotchController.shared.expand(module: .tasks)
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { TasksUIState.shared.focusRequest += 1 }
+        }
+        hk.register(keyCode: kVK_ANSI_W, modifiers: controlKey | optionKey, keys: "⌃ ⌥ W",
+                    title: { tr("Catat +1 gelas air", "Log +1 glass of water") }) { HealthStore.shared.addWater() }
+        let modules: [(Int, Module)] = [(kVK_ANSI_1, .dashboard), (kVK_ANSI_2, .rak), (kVK_ANSI_3, .media), (kVK_ANSI_4, .calendar)]
+        for (key, m) in modules {
+            hk.register(keyCode: key, modifiers: controlKey | optionKey, keys: "⌃ ⌥ \(key - kVK_ANSI_1 + 1)",
+                        title: { tr("Buka \(m.title)", "Open \(m.title)") }) { NotchController.shared.expand(module: m) }
         }
     }
 

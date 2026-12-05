@@ -61,6 +61,7 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APP/Contents/Framewor
 cp "$BIN" "$APP/Contents/MacOS/NotchHub"
 cp "$ROOT/Support/Info.plist" "$APP/Contents/Info.plist"
 cp "$ADAPTER_SRC/bin/mediaremote-adapter.pl" "$APP/Contents/Resources/"
+cp "$ROOT/docs/health-shortcut.md" "$APP/Contents/Resources/"
 cp -R "$FW_BUILD" "$APP/Contents/Frameworks/"
 printf 'APPL????' > "$APP/Contents/PkgInfo"
 

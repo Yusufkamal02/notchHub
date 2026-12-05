@@ -1,6 +1,6 @@
 # NotchHub
 
-Aplikasi notch pribadi untuk macOS (menu bar, tanpa ikon Dock). Fase 1 berisi **Rak** (riwayat clipboard dengan tempel berurutan & drag-and-drop) dan **Media** (Now Playing ala Apple Music + lirik tersinkron).
+Aplikasi notch pribadi untuk macOS (menu bar, tanpa ikon Dock) dengan 13 modul: Dashboard, Rak (clipboard), Media, Pomodoro, Kalender, Tugas, Catatan, Progres Hari, Screen Time, Kesehatan, Cuaca, Pintasan, dan Pengaturan.
 
 ## Build & jalankan
 
@@ -24,13 +24,18 @@ Yang dilakukan `build.sh`:
 
 ## Izin yang diperlukan
 
-| Izin | Untuk apa | Cara memberi |
-|---|---|---|
-| **Aksesibilitas** | Menempel (⌘V) ke app lain, mode Antrian | Pengaturan Sistem → Privasi & Keamanan → Aksesibilitas → aktifkan **NotchHub**. App menampilkan prompt & banner oranye di Rak bila belum. |
-| **Otomasi** (Music / Spotify) | Fallback AppleScript kalau adapter Now Playing tidak bisa dipakai | Diminta otomatis saat pertama kali dibutuhkan; klik **OK**. |
-| Jaringan | Mengambil lirik dari LRCLIB | Tidak perlu izin. |
+Setiap izin baru diminta saat modulnya pertama kali dibuka.
 
-Setelah mengaktifkan Aksesibilitas, jika tempel belum berfungsi, keluar dari NotchHub (ikon menu bar → Keluar) lalu buka lagi.
+| Izin | Untuk | Cara memberi |
+|---|---|---|
+| **Aksesibilitas** | Rak: menempel (⌘V) ke app lain, mode Antrian | Pengaturan Sistem → Privasi & Keamanan → Aksesibilitas → aktifkan **NotchHub**, lalu buka ulang app |
+| **Kalender** | Kalender, Progres Hari, Dashboard | Prompt muncul saat modul Kalender dibuka → **Izinkan Akses Penuh** |
+| **Pengingat** | Tugas, Dashboard | Prompt saat modul Tugas dibuka → **Izinkan Akses Penuh** |
+| **Otomasi → Catatan** | Catatan | Prompt saat modul Catatan dibuka → **OK** |
+| **Otomasi → Music/Spotify** | Cadangan Media | Prompt bila diperlukan → **OK** |
+| **Lokasi** (opsional) | Cuaca setempat | Prompt saat modul Cuaca dibuka. Bila ditolak, kota di Pengaturan yang dipakai (bawaan: Jakarta) |
+
+Semua status izin bisa dilihat dan diatur di **Pengaturan** (ikon roda gigi).
 
 ## Cara pakai
 
@@ -43,8 +48,12 @@ Setelah mengaktifkan Aksesibilitas, jika tempel belum berfungsi, keluar dari Not
 | Pintasan | Fungsi |
 |---|---|
 | ⌥Space | Buka / tutup notch |
-| ⌘⇧V | Tempel item terpilih (sesuai mode), atau item terakhir bila tidak ada yang dipilih |
-| ⌃⌥V | Mulai mode Antrian dengan item terpilih |
+| ⌘⇧V | Tempel item Rak terpilih (sesuai mode), atau item terakhir |
+| ⌃⌥V | Mulai mode Antrian |
+| ⌃⌥P | Mulai / jeda Pomodoro |
+| ⌃⌥T | Tambah tugas baru (Pengingat) |
+| ⌃⌥W | Catat +1 gelas air |
+| ⌃⌥1 … ⌃⌥4 | Buka Dashboard / Rak / Media / Kalender |
 | Esc | Tutup notch |
 
 ### Rak
@@ -66,32 +75,60 @@ Setelah mengaktifkan Aksesibilitas, jika tempel belum berfungsi, keluar dari Not
 - Lirik tersinkron dari [LRCLIB](https://lrclib.net), di-cache di `Lyrics/`. Kolom lirik mengisi seluruh sisa lebar notch; bila lirik tidak ditemukan, kolomnya disembunyikan dan sampul diperbesar.
 - Bila adapter gagal, app beralih ke AppleScript untuk Music.app dan Spotify.app.
 
+### Pomodoro
+Timer fokus 25/5/15 (preset 15/25/45/60 menit atau atur sendiri), target fokus, titik sesi hari ini. Saat berjalan, notch tertutup menampilkan cincin + sisa waktu di kiri (sampul lagu pindah ke kanan bila musik juga diputar). Ada toast + suara saat fase selesai. Istirahat mulai otomatis.
+
+### Kalender
+Grid bulan (hari ini lingkaran merah, titik warna kalender) dan agenda hari terpilih dengan jam, judul, lokasi. Data dari app Kalender (iCloud/Google/Exchange yang sudah ditambahkan di Mac), diperbarui langsung. Toast "… mulai 5 menit lagi".
+
+### Tugas
+Gaya Pengingat: kotak Hari Ini / Terjadwal / Semua / Ditandai, "Daftar Saya", centang untuk menyelesaikan (tersinkron ke iPhone), tenggat lewat berwarna merah, tambah cepat. Catatan: "Ditandai" memakai prioritas, karena tanda (flag) Pengingat tidak dibuka oleh EventKit.
+
+### Catatan
+10–12 catatan terbaru dari Notes.app (judul, tanggal, cuplikan), isi catatan terpilih, tombol "Buka di Catatan", dan kolom catatan cepat yang membuat catatan baru. Diperbarui tiap 3 menit di latar belakang.
+
+### Progres Hari
+Persentase hari berjalan, progres jam kerja (bawaan 09.00–18.00), hitung mundur waktu tidur, garis waktu 24 jam berisi acara hari ini dengan garis merah "sekarang", dan tips istirahat mata yang berganti.
+
+### Screen Time
+Pencatat milik NotchHub sendiri: menghitung app paling depan setiap 5 detik. Tidak dihitung bila tidak ada input lebih dari 2 menit, atau layar terkunci/tidur. Grafik per jam (Produktivitas / Sosial & Hiburan / Lainnya), app teratas, dan perbandingan dengan rata-rata 7 hari. Data di `ScreenTime/`.
+
+### Kesehatan
+Membaca `iCloud Drive/NotchHub/health.json` yang dikirim iPhone (cincin Gerak/Latihan/Berdiri, langkah, tidur), plus penghitung air minum lokal. Panduan membuat Shortcut iPhone: [docs/health-shortcut.md](docs/health-shortcut.md) (juga bisa dibuka dari tombol di modul).
+
+### Cuaca
+Open-Meteo (gratis, tanpa API key). Kartu gradien ala Apple Weather, suhu, kondisi, tertinggi/terendah, 10 jam ke depan, kelembapan, peluang hujan, UV, dan suhu terasa. Diperbarui tiap 30 menit.
+
+### Dashboard
+8 widget: acara berikutnya, Pomodoro, Now Playing, Progres Hari, Tugas, Kesehatan, Cuaca. Klik widget untuk membuka modulnya.
+
+### Pintasan
+Daftar semua pintasan keyboard global (diambil dari pintasan yang benar-benar terdaftar) dan gestur di dalam notch.
+
 ### Pengaturan
-Ikon roda gigi di notch (atau menu bar → Bahasa): bahasa **Indonesia / English**, buka saat hover, status Aksesibilitas.
+Bahasa Indonesia/English, buka saat hover, buka saat login (app perlu ada di /Applications), tampilkan/sembunyikan modul di bilah tab, jam kerja, waktu tidur, kota cuaca, dan status semua izin.
 
 ## Struktur
 
 ```
 Sources/NotchHub/
   App/       main.swift (menu bar, hotkey), Snapshot.swift (render offscreen untuk cek tampilan)
-  Notch/     panel notch, bentuk, state, header & modul
+  Notch/     panel notch, bentuk, state, header & tab
+  Modules/   Pomodoro, Kalender/Tugas (EventKit), Catatan, Progres Hari, Screen Time,
+             Kesehatan, Cuaca, Dashboard, Pintasan & Pengaturan
   Rak/       ClipboardStore, PasteService, DragSource, RakView
   Media/     NowPlayingService, LyricsService, MediaView
   Common/    tema, bahasa, pengaturan, hotkey Carbon
 Vendor/mediaremote-adapter/   sumber adapter (lisensi BSD-3, lihat LICENSE di dalamnya)
+docs/health-shortcut.md       panduan Shortcut iPhone untuk Kesehatan
 Support/Info.plist
 build.sh
 ```
 
 Cek tampilan tanpa izin perekaman layar: `.build/debug/NotchHub --snapshot /tmp/notchhub-snap` membuat PNG setiap state dengan data contoh (tidak menyentuh riwayat asli).
 
-## Rencana fase 2
+## Ide berikutnya
 
-- **Pomodoro**: timer fokus/istirahat, cincin oranye + sisa waktu di notch tertutup.
-- **Kalender & Pengingat** via EventKit.
-- **Catatan** via AppleScript ke Notes.app.
-- **Cuaca** via Open-Meteo (tanpa API key), satu-satunya modul dengan gradien.
-- **Screen Time**: pelacak sendiri (app aktif per hari).
-- **Kesehatan**: data dari iPhone lewat Shortcuts → file JSON di iCloud Drive.
-- **Progres Hari**, **Dashboard** ringkasan semua modul, **Pintasan** (jalankan Shortcuts).
-- **Pengaturan** lengkap (ID/EN, buka saat login, kustomisasi pintasan).
+- Kustomisasi pintasan keyboard.
+- Widget Dashboard yang bisa diatur ulang.
+- Statistik Pomodoro & Screen Time mingguan.

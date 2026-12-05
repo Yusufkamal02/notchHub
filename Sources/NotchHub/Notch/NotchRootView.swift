@@ -180,6 +180,11 @@ struct ExpandedView: View {
                 case .tasks: TasksModuleView()
                 case .dayprogress: DayProgressView()
                 case .weather: WeatherView()
+                case .notes: NotesModuleView()
+                case .screentime: ScreenTimeView()
+                case .health: HealthView()
+                case .dashboard: DashboardView()
+                case .shortcuts: ShortcutsView()
                 case .settings: SettingsModuleView()
                 default: ComingSoonView(module: model.module)
                 }
@@ -262,58 +267,6 @@ struct ComingSoonView: View {
         .padding(.bottom, 20)
     }
 }
-
-struct SettingsModuleView: View {
-    @EnvironmentObject var settings: AppSettings
-    @Local private var axTrusted = Accessibility.isTrusted
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            row(L.t("settings.language")) {
-                Picker("", selection: $settings.language) {
-                    ForEach(AppLanguage.allCases) { Text($0.label).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .frame(width: 300)
-            }
-            row(L.t("settings.hover")) {
-                Toggle("", isOn: $settings.openOnHover).toggleStyle(.switch).labelsHidden()
-            }
-            row(L.t("settings.ax")) {
-                HStack(spacing: 10) {
-                    Text(axTrusted ? L.t("settings.ax.ok") : L.t("settings.ax.missing"))
-                        .foregroundStyle(axTrusted ? Theme.spotify : Theme.orange)
-                    if !axTrusted {
-                        Button(L.t("ax.button")) { Accessibility.requestAndOpenSettings() }
-                    }
-                }
-                .font(.system(size: 13, weight: .medium))
-            }
-            Text(L.t("settings.shortcuts"))
-                .font(.system(size: 12))
-                .foregroundStyle(Theme.secondary)
-        }
-        .padding(.horizontal, 32)
-        .padding(.vertical, 18)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .onReceive(Timer.publish(every: 1.5, on: .main, in: .common).autoconnect()) { _ in
-            axTrusted = Accessibility.isTrusted
-        }
-    }
-
-    private func row<C: View>(_ title: String, @ViewBuilder content: () -> C) -> some View {
-        HStack {
-            Text(title).font(.system(size: 13, weight: .semibold)).foregroundStyle(.white)
-                .frame(width: 220, alignment: .leading)
-            content()
-            Spacer()
-        }
-        .padding(14)
-        .background(RoundedRectangle(cornerRadius: 14).fill(Theme.card))
-    }
-}
-
 
 /// Header tab icon drawn from a pre-tinted NSImage, so its colour never depends on
 /// SwiftUI's symbol rendering state.
