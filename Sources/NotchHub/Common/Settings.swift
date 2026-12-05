@@ -20,11 +20,35 @@ final class AppSettings: ObservableObject {
         didSet { UserDefaults.standard.set(pasteMode.rawValue, forKey: "pasteMode") }
     }
 
+    /// Work day, in minutes since midnight.
+    @Published var workStart: Int { didSet { UserDefaults.standard.set(workStart, forKey: "workStart") } }
+    @Published var workEnd: Int { didSet { UserDefaults.standard.set(workEnd, forKey: "workEnd") } }
+    @Published var bedtime: Int { didSet { UserDefaults.standard.set(bedtime, forKey: "bedtime") } }
+    @Published var weatherCity: String { didSet { UserDefaults.standard.set(weatherCity, forKey: "weatherCity") } }
+    @Published var hiddenModules: Set<String> {
+        didSet { UserDefaults.standard.set(Array(hiddenModules), forKey: "hiddenModules") }
+    }
+    @Published var pomodoroFocus: Int { didSet { UserDefaults.standard.set(pomodoroFocus, forKey: "pomodoroFocus") } }
+    @Published var pomodoroShort: Int { didSet { UserDefaults.standard.set(pomodoroShort, forKey: "pomodoroShort") } }
+    @Published var pomodoroLong: Int { didSet { UserDefaults.standard.set(pomodoroLong, forKey: "pomodoroLong") } }
+
     private init() {
         let d = UserDefaults.standard
         language = AppLanguage(rawValue: d.string(forKey: "language") ?? "") ?? .id
         openOnHover = d.object(forKey: "openOnHover") as? Bool ?? true
         pasteMode = PasteMode(rawValue: d.string(forKey: "pasteMode") ?? "") ?? .sequential
+        workStart = d.object(forKey: "workStart") as? Int ?? 9 * 60
+        workEnd = d.object(forKey: "workEnd") as? Int ?? 18 * 60
+        bedtime = d.object(forKey: "bedtime") as? Int ?? 23 * 60
+        weatherCity = d.string(forKey: "weatherCity") ?? "Jakarta"
+        hiddenModules = Set(d.stringArray(forKey: "hiddenModules") ?? [])
+        pomodoroFocus = d.object(forKey: "pomodoroFocus") as? Int ?? 25
+        pomodoroShort = d.object(forKey: "pomodoroShort") as? Int ?? 5
+        pomodoroLong = d.object(forKey: "pomodoroLong") as? Int ?? 15
+    }
+
+    var visibleModules: [Module] {
+        Module.allCases.filter { $0 == .settings || !hiddenModules.contains($0.rawValue) }
     }
 }
 

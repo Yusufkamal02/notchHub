@@ -174,6 +174,12 @@ final class NotchController {
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.2, execute: work)
     }
 
+    /// Live activity = music playing or a Pomodoro in progress.
+    func refreshLiveActivity() {
+        let music = NowPlayingService.shared.info.hasContent && NowPlayingService.shared.info.isPlaying
+        setLiveActivity(music || PomodoroTimer.shared.isActive)
+    }
+
     func setLiveActivity(_ on: Bool) {
         guard model.liveActivity != on else { return }
         withAnimation(.notch) { model.liveActivity = on }

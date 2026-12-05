@@ -191,7 +191,7 @@ final class NowPlayingService: ObservableObject {
 
     private func publish(_ n: NowPlayingInfo) {
         if n != info { info = n }
-        NotchController.shared.setLiveActivity(n.hasContent && n.isPlaying)
+        NotchController.shared.refreshLiveActivity()
         LyricsService.shared.trackChanged(n)
     }
 

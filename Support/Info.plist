@@ -15,6 +15,12 @@
 	<key>LSUIElement</key><true/>
 	<key>NSHighResolutionCapable</key><true/>
 	<key>NSPrincipalClass</key><string>NSApplication</string>
+	<key>NSCalendarsFullAccessUsageDescription</key><string>NotchHub menampilkan acara Kalender Anda di notch. / NotchHub shows your calendar events in the notch.</string>
+	<key>NSCalendarsUsageDescription</key><string>NotchHub menampilkan acara Kalender Anda di notch. / NotchHub shows your calendar events in the notch.</string>
+	<key>NSRemindersFullAccessUsageDescription</key><string>NotchHub menampilkan dan mencentang Pengingat Anda dari notch. / NotchHub shows and completes your reminders from the notch.</string>
+	<key>NSRemindersUsageDescription</key><string>NotchHub menampilkan dan mencentang Pengingat Anda dari notch. / NotchHub shows and completes your reminders from the notch.</string>
+	<key>NSLocationUsageDescription</key><string>NotchHub memakai lokasi Anda untuk cuaca setempat. / NotchHub uses your location for local weather.</string>
+	<key>NSLocationWhenInUseUsageDescription</key><string>NotchHub memakai lokasi Anda untuk cuaca setempat. / NotchHub uses your location for local weather.</string>
 	<key>NSAppleEventsUsageDescription</key><string>NotchHub mengontrol Music, Spotify, dan Notes untuk menampilkan lagu yang sedang diputar dan mengendalikannya dari notch. / NotchHub controls Music, Spotify and Notes to show and control what is playing from the notch.</string>
 </dict>
 </plist>

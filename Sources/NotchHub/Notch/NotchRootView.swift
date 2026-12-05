@@ -52,19 +52,23 @@ struct NotchRootView: View {
 struct CollapsedView: View {
     @EnvironmentObject var model: NotchModel
     @EnvironmentObject var player: NowPlayingService
+    @ObservedObject var pomodoro = PomodoroTimer.shared
+
+    private var musicPlaying: Bool { player.info.hasContent && player.info.isPlaying }
 
     var body: some View {
         HStack(spacing: 0) {
             if model.liveActivity {
                 HStack(spacing: 6) {
-                    if let art = player.info.artwork {
+                    if pomodoro.isActive {
+                        PomodoroRing(progress: pomodoro.progress, color: pomodoro.phase.color)
+                        Text(pomodoro.timeText)
+                            .font(.system(size: 12, weight: .semibold).monospacedDigit())
+                            .foregroundStyle(pomodoro.phase.color)
+                    } else if let art = player.info.artwork {
                         Image(nsImage: art).resizable().aspectRatio(contentMode: .fill)
                             .frame(width: 20, height: 20)
                             .clipShape(RoundedRectangle(cornerRadius: 5))
-                    } else {
-                        PomodoroRing(progress: 0.0)
-                        Text("25:00").font(.system(size: 12, weight: .semibold).monospacedDigit())
-                            .foregroundStyle(Theme.orange)
                     }
                     Spacer(minLength: 0)
                 }
@@ -73,9 +77,20 @@ struct CollapsedView: View {
 
                 Spacer(minLength: model.notchSize.width)
 
-                HStack {
+                HStack(spacing: 6) {
                     Spacer(minLength: 0)
-                    EqualizerView(playing: player.info.isPlaying, color: player.info.source.color)
+                    if musicPlaying {
+                        if pomodoro.isActive, let art = player.info.artwork {
+                            Image(nsImage: art).resizable().aspectRatio(contentMode: .fill)
+                                .frame(width: 18, height: 18)
+                                .clipShape(RoundedRectangle(cornerRadius: 4))
+                        }
+                        EqualizerView(playing: true, color: player.info.source.color)
+                    } else if pomodoro.isActive {
+                        Image(systemName: pomodoro.isRunning ? "timer" : "pause.fill")
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundStyle(pomodoro.phase.color)
+                    }
                 }
                 .padding(.trailing, 16)
                 .frame(width: NotchModel.wingWidth)
@@ -88,11 +103,12 @@ struct CollapsedView: View {
 /// Small orange ring used for the Pomodoro live activity (phase 2 placeholder).
 struct PomodoroRing: View {
     var progress: Double
+    var color: Color = Theme.orange
     var body: some View {
         ZStack {
-            Circle().stroke(Theme.orange.opacity(0.3), lineWidth: 2.5)
+            Circle().stroke(color.opacity(0.3), lineWidth: 2.5)
             Circle().trim(from: 0, to: max(0.001, progress))
-                .stroke(Theme.orange, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+                .stroke(color, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
                 .rotationEffect(.degrees(-90))
         }
         .frame(width: 14, height: 14)
@@ -159,6 +175,7 @@ struct ExpandedView: View {
                 switch model.module {
                 case .rak: RakView()
                 case .media: MediaView()
+                case .pomodoro: PomodoroView()
                 case .settings: SettingsModuleView()
                 default: ComingSoonView(module: model.module)
                 }
@@ -177,7 +194,7 @@ struct HeaderView: View {
         switch model.module {
         case .rak: return L.f("rak.subtitle", store.items.count)
         case .media: return player.info.hasContent ? player.info.sourceName : L.t("media.subtitle.none")
-        default: return "NotchHub"
+        default: return model.module.subtitle
         }
     }
 
@@ -195,7 +212,7 @@ struct HeaderView: View {
             Spacer(minLength: 20)
 
             HStack(spacing: 2) {
-                ForEach(Module.allCases) { m in
+                ForEach(AppSettings.shared.visibleModules) { m in
                     Button { NotchController.shared.setModule(m) } label: {
                         Image(systemName: m.icon)
                             .font(.system(size: 12.5, weight: .semibold))

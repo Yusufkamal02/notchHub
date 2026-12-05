@@ -48,8 +48,10 @@ enum Snapshot {
             ClipboardStore.shared.selection = Array(ClipboardStore.shared.items.prefix(3).map(\.id).reversed()) }
         render("4-media-lyrics") { model.module = .media }
         render("5-media-nolyrics") { LyricsService.shared.lines = [] }
-        render("6-settings") { model.module = .settings }
-        render("7-comingsoon") { model.module = .weather }
+        let only = ProcessInfo.processInfo.environment["SNAP_ONLY"]
+        for m in Module.allCases where m != .rak && m != .media && (only == nil || only == m.rawValue) {
+            render("m-\(m.rawValue)") { model.module = m }
+        }
         for item in ClipboardStore.shared.items { if let t = item.thumbName, t.hasPrefix("snapshot-") {
             try? FileManager.default.removeItem(at: ClipboardStore.shared.baseDir.appendingPathComponent("Thumbs/\(t)")) } }
         exit(0)

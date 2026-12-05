@@ -32,6 +32,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         hk.register(keyCode: kVK_Space, modifiers: optionKey) { NotchController.shared.toggle() }
         hk.register(keyCode: kVK_ANSI_V, modifiers: cmdKey | shiftKey) { PasteService.shared.pasteSelectionOrLast() }
         hk.register(keyCode: kVK_ANSI_V, modifiers: controlKey | optionKey) { PasteService.shared.startQueue() }
+        hk.register(keyCode: kVK_ANSI_P, modifiers: controlKey | optionKey) { PomodoroTimer.shared.toggle() }
     }
 
     // MARK: Menu bar

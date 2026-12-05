@@ -11,6 +11,25 @@ enum Module: String, CaseIterable, Identifiable {
 
     var title: String { L.t("module.\(rawValue)") }
 
+    /// Header subtitle: where the data comes from.
+    var subtitle: String {
+        switch self {
+        case .dashboard: return tr("Ringkasan semua modul", "Everything at a glance")
+        case .rak: return ""
+        case .media: return ""
+        case .pomodoro: return tr("Timer fokus bawaan NotchHub", "Built-in focus timer")
+        case .calendar: return tr("Dari app Kalender", "From the Calendar app")
+        case .tasks: return tr("Dari app Pengingat", "From the Reminders app")
+        case .notes: return tr("Dari app Catatan", "From the Notes app")
+        case .dayprogress: return tr("Hari ini, jam kerja & waktu tidur", "Today, work hours & bedtime")
+        case .screentime: return tr("Dicatat oleh NotchHub di Mac ini", "Tracked by NotchHub on this Mac")
+        case .health: return tr("Dari app Kesehatan iPhone via iCloud Drive", "From iPhone Health via iCloud Drive")
+        case .weather: return tr("Open-Meteo", "Open-Meteo")
+        case .shortcuts: return tr("Semua pintasan keyboard NotchHub", "All NotchHub keyboard shortcuts")
+        case .settings: return "NotchHub"
+        }
+    }
+
     var icon: String {
         switch self {
         case .dashboard: return "square.grid.2x2"
@@ -32,10 +51,19 @@ enum Module: String, CaseIterable, Identifiable {
     /// Expanded height of the notch for this module.
     var height: CGFloat {
         switch self {
+        case .dashboard: return 400
         case .rak: return 440
         case .media: return 330
-        case .settings: return 300
-        default: return 260
+        case .pomodoro: return 312
+        case .calendar: return 318
+        case .tasks: return 380
+        case .notes: return 344
+        case .dayprogress: return 292
+        case .screentime: return 346
+        case .health: return 292
+        case .weather: return 312
+        case .shortcuts: return 306
+        case .settings: return 316
         }
     }
 }
@@ -55,7 +83,7 @@ final class NotchModel: ObservableObject {
     @Published var liveActivity = false
 
     static let expandedWidth: CGFloat = 1040
-    static let wingWidth: CGFloat = 64
+    static let wingWidth: CGFloat = 84
 
     var collapsedSize: CGSize {
         liveActivity
