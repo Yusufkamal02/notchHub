@@ -5,6 +5,8 @@ import SwiftUI
 final class NotchPanel: NSPanel {
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
+    // Never let AppKit push the panel below the menu bar: it must sit flush with the top edge.
+    override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
 }
 
 /// Owns the notch panel: geometry, hover/click behaviour, state transitions.
@@ -32,10 +34,11 @@ final class NotchController {
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = false
-        panel.level = .statusBar
         panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
         panel.isMovable = false
         panel.isFloatingPanel = true
+        // Set after isFloatingPanel (which resets the level to .floating). Above the menu bar.
+        panel.level = NSWindow.Level(rawValue: NSWindow.Level.mainMenu.rawValue + 3)
         panel.hidesOnDeactivate = false
         panel.becomesKeyOnlyIfNeeded = false
         panel.isReleasedWhenClosed = false
@@ -81,9 +84,10 @@ final class NotchController {
             model.hasNotch = true
         } else {
             let menuBar = s.frame.maxY - s.visibleFrame.maxY
-            model.notchSize = CGSize(width: 200, height: max(32, min(menuBar, 40)))
+            model.notchSize = CGSize(width: 200, height: max(24, min(menuBar, 40)))
             model.hasNotch = false
         }
+        NSLog("NotchHub: screen frame=\(NSStringFromRect(s.frame)) visible=\(NSStringFromRect(s.visibleFrame)) safeTop=\(top) notch=\(model.hasNotch) size=\(NSStringFromSize(model.notchSize))")
     }
 
     /// Screen rect occupied by a shape of the given size.
@@ -100,6 +104,7 @@ final class NotchController {
         let current = panel.frame
         if immediate || (target.width >= current.width && target.height >= current.height) {
             panel.setFrame(target, display: true)
+            NSLog("NotchHub: panel frame=\(NSStringFromRect(panel.frame))")
             return
         }
         let union = NSRect(x: min(target.minX, current.minX), y: min(target.minY, current.minY),
