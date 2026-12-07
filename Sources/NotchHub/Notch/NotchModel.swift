@@ -63,7 +63,7 @@ enum Module: String, CaseIterable, Identifiable {
         case .health: return 292
         case .weather: return 312
         case .shortcuts: return 306
-        case .settings: return 330
+        case .settings: return 354
         }
     }
 }

@@ -20,7 +20,14 @@ final class AppSettings: ObservableObject {
     @Published var pillMode: PillMode {
         didSet {
             UserDefaults.standard.set(pillMode.rawValue, forKey: "pillMode")
-            DispatchQueue.main.async { NotchController.shared.updatePill() }
+            DispatchQueue.main.async { NotchController.shared.updatePill(); NotchController.shared.relocate(force: true) }
+        }
+    }
+    /// Which display the notch is on.
+    @Published var displayMode: DisplayMode {
+        didSet {
+            UserDefaults.standard.set(displayMode.rawValue, forKey: "displayMode")
+            DispatchQueue.main.async { NotchController.shared.relocate(force: true) }
         }
     }
     @Published var pasteMode: PasteMode {
@@ -44,6 +51,7 @@ final class AppSettings: ObservableObject {
         language = AppLanguage(rawValue: d.string(forKey: "language") ?? "") ?? .id
         openOnHover = d.object(forKey: "openOnHover") as? Bool ?? true
         pillMode = PillMode(rawValue: d.string(forKey: "pillMode") ?? "") ?? .auto
+        displayMode = DisplayMode(rawValue: d.string(forKey: "displayMode") ?? "") ?? .followCursor
         pasteMode = PasteMode(rawValue: d.string(forKey: "pasteMode") ?? "") ?? .sequential
         workStart = d.object(forKey: "workStart") as? Int ?? 9 * 60
         workEnd = d.object(forKey: "workEnd") as? Int ?? 18 * 60
@@ -83,6 +91,19 @@ enum PillMode: String, CaseIterable, Identifiable {
         case .auto: return tr("Otomatis", "Automatic")
         case .always: return tr("Selalu tampil", "Always show")
         case .hidden: return tr("Sembunyikan", "Hide")
+        }
+    }
+}
+
+enum DisplayMode: String, CaseIterable, Identifiable {
+    case followCursor, main, builtin, all
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .followCursor: return tr("Ikuti kursor", "Follow cursor")
+        case .main: return tr("Layar utama", "Main display")
+        case .builtin: return tr("Layar MacBook", "MacBook display")
+        case .all: return tr("Semua layar", "All displays")
         }
     }
 }

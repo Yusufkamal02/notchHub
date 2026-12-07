@@ -9,6 +9,14 @@ final class NotchPanel: NSPanel {
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
 }
 
+/// Static pill shown on the displays the notch is not on ("all displays").
+struct ExtraPillView: View {
+    var radius: CGFloat
+    var body: some View {
+        NotchShape(bottomRadius: radius).fill(Color.black)
+    }
+}
+
 /// Owns the notch panel: geometry, hover/click behaviour, state transitions.
 final class NotchController {
     static let shared = NotchController()
@@ -58,8 +66,7 @@ final class NotchController {
         panel.contentView = host
         self.panel = panel
 
-        updateGeometry()
-        layoutWindow()
+        relocate(force: true)
         panel.orderFrontRegardless()
 
         installMonitors()
@@ -77,22 +84,76 @@ final class NotchController {
         }
         NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification,
                                                object: nil, queue: .main) { [weak self] _ in
-            self?.updateGeometry()
-            self?.layoutWindow()
+            // Plug/unplug, resolution, arrangement or mirroring changed: start over.
+            guard let self else { return }
+            self.currentScreenID = nil
+            self.relocate(force: true)
         }
     }
 
     // MARK: Geometry
 
+    /// Display the notch is on right now (see AppSettings.displayMode).
+    private var currentScreenID: CGDirectDisplayID?
+    /// Plain pills on the other displays when the mode is "all displays".
+    private var extraPills: [CGDirectDisplayID: NSPanel] = [:]
+
+    static func displayID(_ s: NSScreen) -> CGDirectDisplayID {
+        s.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID ?? 0
+    }
+
     var screen: NSScreen {
-        NSScreen.screens.first { screen in
-            guard let id = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID else { return false }
-            return CGDisplayIsBuiltin(id) != 0
-        } ?? NSScreen.main ?? NSScreen.screens[0]
+        if let id = currentScreenID, let s = NSScreen.screens.first(where: { Self.displayID($0) == id }) { return s }
+        return preferredScreen()
+    }
+
+    private func screenUnderCursor() -> NSScreen? {
+        let p = NSEvent.mouseLocation
+        return NSScreen.screens.first { NSMouseInRect(p, $0.frame, false) }
+    }
+
+    /// Where the notch should be for the current setting.
+    private func preferredScreen() -> NSScreen {
+        let primary = NSScreen.screens.first ?? NSScreen.main!
+        switch AppSettings.shared.displayMode {
+        case .followCursor, .all:
+            return screenUnderCursor() ?? screen(forID: currentScreenID) ?? primary
+        case .main:
+            return primary
+        case .builtin:
+            return NSScreen.screens.first { CGDisplayIsBuiltin(Self.displayID($0)) != 0 } ?? primary
+        }
+    }
+
+    private func screen(forID id: CGDirectDisplayID?) -> NSScreen? {
+        guard let id else { return nil }
+        return NSScreen.screens.first { Self.displayID($0) == id }
+    }
+
+    /// Move the notch to the preferred display. Only while it is closed (never in the
+    /// middle of an open panel or animation), unless forced.
+    func relocate(force: Bool = false) {
+        guard force || (model.mode == .collapsed && !isDraggingOut) else { return }
+        let target = preferredScreen()
+        let id = Self.displayID(target)
+        if id != currentScreenID || force {
+            currentScreenID = id
+            var t = Transaction(); t.disablesAnimations = true
+            withTransaction(t) {
+                pillRevealed = false
+                updateGeometry()
+                menuBarHidden = isFullScreen(target)
+                model.pillStyle = baseStyle
+            }
+            layoutWindow()
+            debugLog("display \(target.localizedName) frame=\(NSStringFromRect(target.frame)) notch=\(model.hasNotch) size=\(NSStringFromSize(model.notchSize)) panel=\(NSStringFromRect(panel.frame))")
+            rebuildExtraPills()
+        }
     }
 
     private func updateGeometry() {
         let s = screen
+        currentScreenID = Self.displayID(s)
         let top = s.safeAreaInsets.top
         if top > 0, let left = s.auxiliaryTopLeftArea, let right = s.auxiliaryTopRightArea {
             let width = s.frame.width - left.width - right.width
@@ -157,26 +218,89 @@ final class NotchController {
     /// also treat an auto-hiding menu bar like full screen. (CGWindowList bounds and owner
     /// need no screen-recording permission.)
     private func refreshMenuBarState() {
-        var hidden = UserDefaults.standard.bool(forKey: "_HIHideMenuBar")
-        if !hidden, let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier,
-           pid != ProcessInfo.processInfo.processIdentifier,
-           let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] {
-            let s = screen
-            // CG coordinates: origin at the top-left of the main display.
-            let mainHeight = NSScreen.screens.first?.frame.height ?? s.frame.height
-            let cgFrame = CGRect(x: s.frame.minX, y: mainHeight - s.frame.maxY, width: s.frame.width, height: s.frame.height)
-            hidden = list.contains { w in
-                guard (w[kCGWindowOwnerPID as String] as? pid_t) == pid,
-                      (w[kCGWindowLayer as String] as? Int) == 0,
-                      let b = w[kCGWindowBounds as String] as? [String: Any],
-                      let r = CGRect(dictionaryRepresentation: b as CFDictionary) else { return false }
-                return abs(r.minX - cgFrame.minX) < 1 && abs(r.minY - cgFrame.minY) < 1
-                    && abs(r.width - cgFrame.width) < 1 && abs(r.height - cgFrame.height) < 1
-            }
-        }
+        let hidden = isFullScreen(screen)
+        refreshExtraPills()
         guard hidden != menuBarHidden else { return }
         menuBarHidden = hidden
         updatePill()
+    }
+
+    /// A display counts as full screen when any app has a normal-level window covering it
+    /// exactly (a zoomed window stops below the menu bar), or the menu bar auto-hides.
+    private func isFullScreen(_ s: NSScreen) -> Bool {
+        if UserDefaults.standard.bool(forKey: "_HIHideMenuBar") { return true }
+        guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else { return false }
+        let me = ProcessInfo.processInfo.processIdentifier
+        // CG coordinates: origin at the top-left of the primary display.
+        let mainHeight = NSScreen.screens.first?.frame.height ?? s.frame.height
+        let cgFrame = CGRect(x: s.frame.minX, y: mainHeight - s.frame.maxY, width: s.frame.width, height: s.frame.height)
+        return list.contains { w in
+            guard (w[kCGWindowOwnerPID as String] as? pid_t) != me,
+                  (w[kCGWindowLayer as String] as? Int) == 0,
+                  let b = w[kCGWindowBounds as String] as? [String: Any],
+                  let r = CGRect(dictionaryRepresentation: b as CFDictionary) else { return false }
+            return abs(r.minX - cgFrame.minX) < 1 && abs(r.minY - cgFrame.minY) < 1
+                && abs(r.width - cgFrame.width) < 1 && abs(r.height - cgFrame.height) < 1
+        }
+    }
+
+    // MARK: Pills on the other displays ("all displays")
+
+    private func rebuildExtraPills() {
+        let wanted = AppSettings.shared.displayMode == .all
+            ? NSScreen.screens.filter { Self.displayID($0) != currentScreenID } : []
+        let ids = Set(wanted.map(Self.displayID))
+        for (id, p) in extraPills where !ids.contains(id) { p.orderOut(nil); extraPills[id] = nil }
+        for s in wanted {
+            let id = Self.displayID(s)
+            let p = extraPills[id] ?? makeExtraPill()
+            extraPills[id] = p
+            let size = extraPillSize(s)
+            let f = s.frame
+            p.setFrame(NSRect(x: (f.midX - size.width / 2).rounded(), y: f.maxY - size.height,
+                              width: size.width.rounded(), height: size.height), display: true)
+            if let host = p.contentView as? NSHostingView<ExtraPillView> {
+                host.rootView = ExtraPillView(radius: size.height > 10 ? 14 : 2.5)
+            }
+            p.orderFrontRegardless()
+        }
+        refreshExtraPills()
+    }
+
+    private func refreshExtraPills() {
+        for s in NSScreen.screens {
+            guard let p = extraPills[Self.displayID(s)] else { continue }
+            let visible = AppSettings.shared.pillMode != .hidden && !isFullScreen(s)
+            p.alphaValue = visible ? 1 : 0
+        }
+    }
+
+    /// Hardware notch on that display, else the classic pill or the slim idle bar.
+    private func extraPillSize(_ s: NSScreen) -> CGSize {
+        let top = s.safeAreaInsets.top
+        if top > 0, let l = s.auxiliaryTopLeftArea, let r = s.auxiliaryTopRightArea {
+            return CGSize(width: s.frame.width - l.width - r.width, height: top)
+        }
+        if AppSettings.shared.pillMode == .always {
+            let menuBar = s.frame.maxY - s.visibleFrame.maxY
+            return CGSize(width: 200, height: max(24, min(menuBar, 40)))
+        }
+        return CGSize(width: 120, height: 5)
+    }
+
+    private func makeExtraPill() -> NSPanel {
+        let p = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        p.isOpaque = false
+        p.backgroundColor = .clear
+        p.hasShadow = false
+        p.ignoresMouseEvents = true
+        p.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
+        p.isFloatingPanel = true
+        p.level = panel.level
+        p.hidesOnDeactivate = false
+        p.isReleasedWhenClosed = false
+        p.contentView = NSHostingView(rootView: ExtraPillView(radius: 2.5))
+        return p
     }
 
     /// Strip at the top centre that reveals a slimmed/hidden pill (and from there,
@@ -223,6 +347,7 @@ final class NotchController {
 
     func expand(module: Module? = nil, byHover: Bool = false) {
         toastWork?.cancel()
+        relocate()   // ⌥Space opens on the display with the cursor
         if model.mode != .expanded {
             let front = NSWorkspace.shared.frontmostApplication
             if front?.bundleIdentifier != Bundle.main.bundleIdentifier { previousApp = front }
@@ -252,6 +377,8 @@ final class NotchController {
         pillRevealed = false
         updateReveal(at: NSEvent.mouseLocation)
         updatePill()
+        // The cursor may have moved to another display while the panel was open.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.relocate() }
         if wasKey && restoreFocus { previousApp?.activate() }
     }
 
@@ -335,6 +462,7 @@ final class NotchController {
     }
 
     private func mouseMoved() {
+        relocate()
         updateReveal(at: NSEvent.mouseLocation)
         updateMousePassthrough()
         let inside = shapeFrame.insetBy(dx: -2, dy: -2).contains(NSEvent.mouseLocation)

@@ -90,6 +90,14 @@ struct SettingsModuleView: View {
                 .pickerStyle(.segmented).labelsHidden().controlSize(.small)
                 toggleRow(L.t("settings.hover"), $settings.openOnHover)
                 HStack {
+                    Text(tr("Tampilkan di layar", "Show on display")).font(.system(size: 12)).foregroundStyle(.white)
+                    Spacer()
+                    Picker("", selection: $settings.displayMode) {
+                        ForEach(DisplayMode.allCases) { Text($0.title).tag($0) }
+                    }
+                    .pickerStyle(.menu).labelsHidden().controlSize(.small).fixedSize()
+                }
+                HStack {
                     Text(tr("Pil notch saat tertutup", "Closed notch pill")).font(.system(size: 12)).foregroundStyle(.white)
                     Spacer()
                     Picker("", selection: $settings.pillMode) {
