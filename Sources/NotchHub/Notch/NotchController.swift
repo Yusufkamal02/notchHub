@@ -21,6 +21,11 @@ final class NotchController {
     private var openedByHover = false
     private var pinned = false
     private var mouseInside = false
+    /// Cursor is in the hot zone, so a slimmed/hidden pill is shown in full.
+    private var pillRevealed = false
+    /// Front app is in full screen, or the menu bar hides itself.
+    private var menuBarHidden = false
+    private var pillTimer: Timer?
     /// App that was frontmost when the notch opened (paste target).
     private(set) var previousApp: NSRunningApplication?
     /// Set while a drag that started in the notch is in progress.
@@ -58,6 +63,18 @@ final class NotchController {
         panel.orderFrontRegardless()
 
         installMonitors()
+        refreshMenuBarState()
+        pillTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+            self?.refreshMenuBarState()
+        }
+        let ws = NSWorkspace.shared.notificationCenter
+        for name in [NSWorkspace.activeSpaceDidChangeNotification, NSWorkspace.didActivateApplicationNotification] {
+            ws.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                // Full-screen windows settle after the space animation.
+                self?.refreshMenuBarState()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { self?.refreshMenuBarState() }
+            }
+        }
         NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification,
                                                object: nil, queue: .main) { [weak self] _ in
             self?.updateGeometry()
@@ -115,10 +132,89 @@ final class NotchController {
         NSLog("NotchHub: panel frame=\(NSStringFromRect(panel.frame))")
     }
 
-    /// Clicks and drags outside the black shape go to whatever is underneath.
+    /// Clicks and drags outside the black shape go to whatever is underneath, and so do
+    /// clicks on a slimmed or hidden pill.
     func updateMousePassthrough(at point: NSPoint = NSEvent.mouseLocation) {
-        let ignore = !shapeFrame.insetBy(dx: -2, dy: -2).contains(point)
+        let idlePill = model.mode == .collapsed && model.pillStyle != .full
+        let ignore = idlePill || !shapeFrame.insetBy(dx: -2, dy: -2).contains(point)
         if panel.ignoresMouseEvents != ignore { panel.ignoresMouseEvents = ignore }
+    }
+
+    // MARK: Closed pill
+
+    /// Pill changes go to ~/Library/Logs/NotchHub.log (unified logging hides NSLog text).
+    private func debugLog(_ text: String) {
+        let url = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/NotchHub.log")
+        let line = "\(ISO8601DateFormatter().string(from: Date())) \(text)\n"
+        if let h = try? FileHandle(forWritingTo: url) {
+            h.seekToEndOfFile(); h.write(Data(line.utf8)); try? h.close()
+        } else {
+            try? line.write(to: url, atomically: true, encoding: .utf8)
+        }
+    }
+
+    /// Full screen = the front app has a normal-level window covering the whole display;
+    /// also treat an auto-hiding menu bar like full screen. (CGWindowList bounds and owner
+    /// need no screen-recording permission.)
+    private func refreshMenuBarState() {
+        var hidden = UserDefaults.standard.bool(forKey: "_HIHideMenuBar")
+        if !hidden, let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier,
+           pid != ProcessInfo.processInfo.processIdentifier,
+           let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] {
+            let s = screen
+            // CG coordinates: origin at the top-left of the main display.
+            let mainHeight = NSScreen.screens.first?.frame.height ?? s.frame.height
+            let cgFrame = CGRect(x: s.frame.minX, y: mainHeight - s.frame.maxY, width: s.frame.width, height: s.frame.height)
+            hidden = list.contains { w in
+                guard (w[kCGWindowOwnerPID as String] as? pid_t) == pid,
+                      (w[kCGWindowLayer as String] as? Int) == 0,
+                      let b = w[kCGWindowBounds as String] as? [String: Any],
+                      let r = CGRect(dictionaryRepresentation: b as CFDictionary) else { return false }
+                return abs(r.minX - cgFrame.minX) < 1 && abs(r.minY - cgFrame.minY) < 1
+                    && abs(r.width - cgFrame.width) < 1 && abs(r.height - cgFrame.height) < 1
+            }
+        }
+        guard hidden != menuBarHidden else { return }
+        menuBarHidden = hidden
+        updatePill()
+    }
+
+    /// Strip at the top centre that reveals a slimmed/hidden pill (and from there,
+    /// hovering opens the notch as usual).
+    private var hotZone: NSRect {
+        let f = screen.frame
+        let w = max(220, model.notchSize.width + 20)
+        let h: CGFloat = baseStyle == .slim ? model.notchSize.height : 6
+        return NSRect(x: f.midX - w / 2, y: f.maxY - h, width: w, height: h)
+    }
+
+    private var baseStyle: PillStyle {
+        switch AppSettings.shared.pillMode {
+        case .always: return .full
+        case .hidden: return .hidden
+        case .auto:
+            if menuBarHidden { return .hidden }
+            if model.hasNotch || model.liveActivity { return .full }
+            return .slim
+        }
+    }
+
+    func updatePill() {
+        let style = pillRevealed ? .full : baseStyle
+        if model.pillStyle != style {
+            debugLog("pill \(style) (mode=\(AppSettings.shared.pillMode.rawValue) menuBarHidden=\(menuBarHidden) revealed=\(pillRevealed))")
+            withAnimation(.notch) { model.pillStyle = style }
+        }
+        updateMousePassthrough()
+    }
+
+    private func updateReveal(at p: NSPoint) {
+        let full = rect(for: CGSize(width: max(model.notchSize.width, 200), height: model.notchSize.height))
+        let reveal = model.mode == .collapsed && baseStyle != .full
+            && (hotZone.contains(p) || (pillRevealed && full.insetBy(dx: -6, dy: -6).contains(p)))
+        guard reveal != pillRevealed else { return }
+        pillRevealed = reveal
+        updatePill()
     }
 
     // MARK: Transitions
@@ -153,7 +249,9 @@ final class NotchController {
         openedByHover = false
         pinned = false
         withAnimation(.notch) { model.mode = .collapsed }
-        updateMousePassthrough()
+        pillRevealed = false
+        updateReveal(at: NSEvent.mouseLocation)
+        updatePill()
         if wasKey && restoreFocus { previousApp?.activate() }
     }
 
@@ -186,7 +284,7 @@ final class NotchController {
     func setLiveActivity(_ on: Bool) {
         guard model.liveActivity != on else { return }
         withAnimation(.notch) { model.liveActivity = on }
-        if model.mode == .collapsed { updateMousePassthrough() }
+        updatePill()
     }
 
     /// Temporarily hide the panel while dragging a card out over other apps.
@@ -237,6 +335,7 @@ final class NotchController {
     }
 
     private func mouseMoved() {
+        updateReveal(at: NSEvent.mouseLocation)
         updateMousePassthrough()
         let inside = shapeFrame.insetBy(dx: -2, dy: -2).contains(NSEvent.mouseLocation)
         guard inside != mouseInside else { return }

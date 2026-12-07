@@ -89,6 +89,16 @@ struct SettingsModuleView: View {
                 }
                 .pickerStyle(.segmented).labelsHidden().controlSize(.small)
                 toggleRow(L.t("settings.hover"), $settings.openOnHover)
+                HStack {
+                    Text(tr("Pil notch saat tertutup", "Closed notch pill")).font(.system(size: 12)).foregroundStyle(.white)
+                    Spacer()
+                    Picker("", selection: $settings.pillMode) {
+                        ForEach(PillMode.allCases) { Text($0.title).tag($0) }
+                    }
+                    .pickerStyle(.menu).labelsHidden().controlSize(.small).fixedSize()
+                }
+                .help(tr("Otomatis: disembunyikan saat app layar penuh, menipis saat tidak dipakai. Arahkan kursor ke tengah atas layar untuk memunculkannya.",
+                         "Automatic: hidden while an app is full screen, slim when idle. Move the cursor to the top centre of the screen to reveal it."))
                 toggleRow(tr("Buka saat login", "Open at login"), Binding(get: { loginOn }, set: { on in
                     do {
                         if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }

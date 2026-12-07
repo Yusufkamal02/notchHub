@@ -63,9 +63,18 @@ enum Module: String, CaseIterable, Identifiable {
         case .health: return 292
         case .weather: return 312
         case .shortcuts: return 306
-        case .settings: return 316
+        case .settings: return 330
         }
     }
+}
+
+enum PillStyle: Equatable {
+    /// Classic pill (or the physical notch), clickable.
+    case full
+    /// Thin bar at the top centre, click-through.
+    case slim
+    /// Not drawn at all, click-through; only the hot zone reveals it.
+    case hidden
 }
 
 /// UI state of the notch, observed by the SwiftUI views.
@@ -79,6 +88,8 @@ final class NotchModel: ObservableObject {
     /// Physical notch size of the built-in display (or a pill fallback).
     @Published var notchSize = CGSize(width: 200, height: 32)
     @Published var hasNotch = false
+    /// How the closed pill is drawn right now (set by NotchController.updatePill).
+    @Published var pillStyle: PillStyle = .full
     /// Whether the collapsed shape shows live-activity wings.
     @Published var liveActivity = false
 
@@ -89,7 +100,10 @@ final class NotchModel: ObservableObject {
     static let wingWidth: CGFloat = 84
 
     var collapsedSize: CGSize {
-        liveActivity
+        if pillStyle != .full {
+            return CGSize(width: (notchSize.width * 0.6).rounded(), height: 5)
+        }
+        return liveActivity
             ? CGSize(width: notchSize.width + Self.wingWidth * 2, height: notchSize.height)
             : notchSize
     }
@@ -110,7 +124,7 @@ final class NotchModel: ObservableObject {
 
     var cornerRadius: CGFloat {
         switch mode {
-        case .collapsed: return 16
+        case .collapsed: return pillStyle == .full ? 16 : 2.5
         case .toast: return 18
         case .expanded: return 36
         }

@@ -16,6 +16,13 @@ final class AppSettings: ObservableObject {
     @Published var openOnHover: Bool {
         didSet { UserDefaults.standard.set(openOnHover, forKey: "openOnHover") }
     }
+    /// How the closed notch pill behaves (see PillMode).
+    @Published var pillMode: PillMode {
+        didSet {
+            UserDefaults.standard.set(pillMode.rawValue, forKey: "pillMode")
+            DispatchQueue.main.async { NotchController.shared.updatePill() }
+        }
+    }
     @Published var pasteMode: PasteMode {
         didSet { UserDefaults.standard.set(pasteMode.rawValue, forKey: "pasteMode") }
     }
@@ -36,6 +43,7 @@ final class AppSettings: ObservableObject {
         let d = UserDefaults.standard
         language = AppLanguage(rawValue: d.string(forKey: "language") ?? "") ?? .id
         openOnHover = d.object(forKey: "openOnHover") as? Bool ?? true
+        pillMode = PillMode(rawValue: d.string(forKey: "pillMode") ?? "") ?? .auto
         pasteMode = PasteMode(rawValue: d.string(forKey: "pasteMode") ?? "") ?? .sequential
         workStart = d.object(forKey: "workStart") as? Int ?? 9 * 60
         workEnd = d.object(forKey: "workEnd") as? Int ?? 18 * 60
@@ -60,6 +68,21 @@ enum PasteMode: String, CaseIterable, Identifiable {
         case .sequential: return "paste.sequential"
         case .joined: return "paste.joined"
         case .queue: return "paste.queue"
+        }
+    }
+}
+
+/// Closed notch pill: auto hides it in full screen (and slims it when idle on a Mac
+/// without a notch), always keeps the classic pill, hidden shows it only while the
+/// cursor is in the hot zone at the top centre.
+enum PillMode: String, CaseIterable, Identifiable {
+    case auto, always, hidden
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .auto: return tr("Otomatis", "Automatic")
+        case .always: return tr("Selalu tampil", "Always show")
+        case .hidden: return tr("Sembunyikan", "Hide")
         }
     }
 }

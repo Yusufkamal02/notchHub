@@ -34,6 +34,7 @@ struct NotchRootView: View {
         }
         .frame(width: size.width, height: size.height)
         .clipShape(NotchShape(bottomRadius: model.cornerRadius))
+        .opacity(model.mode == .collapsed && model.pillStyle == .hidden ? 0 : 1)
         .onDrop(of: [.fileURL], isTargeted: $model.dropTargeted) { providers in
             ClipboardStore.shared.addDropped(providers: providers)
             return true
