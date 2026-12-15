@@ -134,7 +134,7 @@ final class EventKitService: ObservableObject {
         let pred = store.predicateForIncompleteReminders(withDueDateStarting: nil, ending: nil, calendars: nil)
         store.fetchReminders(matching: pred) { [weak self] items in
             let sorted = (items ?? []).sorted { a, b in
-                switch (a.dueDateComponents?.date, b.dueDateComponents?.date) {
+                switch (Self.dueDate(a), Self.dueDate(b)) {
                 case let (x?, y?): return x < y
                 case (_?, nil): return true
                 case (nil, _?): return false
@@ -244,7 +244,15 @@ final class EventKitService: ObservableObject {
         return r
     }
 
-    static func dueDate(_ r: EKReminder) -> Date? { r.dueDateComponents?.date }
+    /// `DateComponents.date` is nil when the components carry no calendar (often the case
+    /// for due dates), so resolve them with the current calendar instead.
+    static func dueDate(_ r: EKReminder) -> Date? {
+        guard let c = r.dueDateComponents else { return nil }
+        if let d = c.date { return d }
+        var cal = c.calendar ?? Calendar.current
+        if let tz = c.timeZone { cal.timeZone = tz }
+        return cal.date(from: c)
+    }
 
     static func isToday(_ r: EKReminder) -> Bool {
         guard let d = dueDate(r) else { return false }

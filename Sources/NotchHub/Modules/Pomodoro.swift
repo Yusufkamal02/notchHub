@@ -119,6 +119,8 @@ final class PomodoroTimer: ObservableObject {
     func skip() { finishPhase(notify: false) }
 
     private func tick() {
+        // New day while the app keeps running: start the session count from zero.
+        if sessionsToday > 0, UserDefaults.standard.string(forKey: "pomodoroDay") != Self.dayKey() { sessionsToday = 0 }
         guard isRunning, let end = endDate else { return }
         remaining = max(0, end.timeIntervalSinceNow)
         if remaining <= 0 { finishPhase(notify: true) }
