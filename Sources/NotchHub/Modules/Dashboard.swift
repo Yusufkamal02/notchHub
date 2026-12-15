@@ -137,14 +137,23 @@ struct DashboardView: View {
 
     @ViewBuilder private var tasksWidget: some View {
         if ek.hasReminders {
-            let open = ek.reminders.filter(EventKitService.isToday).count
+            let today = ek.reminders.filter(EventKitService.isToday)
+            let open = today.count
             let done = ek.completedToday
-            VStack(alignment: .leading, spacing: 6) {
-                Text("\(done)/\(done + open)").font(.system(size: 26, weight: .bold)).foregroundStyle(.white)
-                Text(tr("selesai hari ini", "done today")).font(.system(size: 11.5)).foregroundStyle(Theme.secondary)
-                BarProgress(progress: done + open > 0 ? Double(done) / Double(done + open) : 0, color: Theme.accent, height: 6)
-                if let first = ek.reminders.first(where: EventKitService.isToday) {
-                    Text("○ \(first.title ?? "")").font(.system(size: 11.5)).foregroundStyle(.white.opacity(0.8)).lineLimit(1)
+            VStack(alignment: .leading, spacing: 5) {
+                HStack(alignment: .firstTextBaseline, spacing: 5) {
+                    Text("\(done)/\(done + open)").font(.system(size: 17, weight: .bold)).foregroundStyle(.white)
+                    Text(tr("selesai hari ini", "done today")).font(.system(size: 11)).foregroundStyle(Theme.secondary)
+                }
+                BarProgress(progress: done + open > 0 ? Double(done) / Double(done + open) : 0, color: Theme.accent, height: 5)
+                if today.isEmpty {
+                    Text(tr("Semua beres 🎉", "All done 🎉")).font(.system(size: 11.5)).foregroundStyle(Theme.secondary)
+                } else {
+                    ForEach(today.prefix(3), id: \.calendarItemIdentifier) { r in DashboardReminderRow(reminder: r) }
+                    if today.count > 3 {
+                        Text(tr("+\(today.count - 3) lagi", "+\(today.count - 3) more"))
+                            .font(.system(size: 10.5)).foregroundStyle(Theme.tertiary)
+                    }
                 }
             }
         } else {
@@ -209,5 +218,41 @@ struct DashboardView: View {
         if mins < 60 { return tr("\(mins) menit lagi", "in \(mins) min") }
         let day = Calendar.current.isDateInToday(ev.startDate) ? "" : ev.startDate.formatted("EEE") + " "
         return day + ev.startDate.formatted("HHmm")
+    }
+}
+
+/// A reminder due today that can be ticked off from the Dashboard (same grace period
+/// as in Tugas, so an accidental tick can be undone).
+struct DashboardReminderRow: View {
+    let reminder: EKReminder
+    @ObservedObject var ui = TasksUIState.shared
+
+    var body: some View {
+        let done = ui.pendingDone.contains(reminder.calendarItemIdentifier)
+        let color = reminder.calendar.swiftColor
+        HStack(spacing: 6) {
+            Button { ui.toggle(reminder) } label: {
+                ZStack {
+                    Circle().stroke(color, lineWidth: 1.4)
+                    if done { Circle().fill(color).padding(2.5) }
+                }
+                .frame(width: 13, height: 13)
+                .padding(3)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help(done ? tr("Batalkan", "Undo") : tr("Tandai selesai", "Mark as done"))
+            Text(reminder.title ?? "")
+                .font(.system(size: 11.5))
+                .foregroundStyle(done ? Theme.secondary : .white.opacity(0.9))
+                .strikethrough(done, color: Theme.secondary)
+                .lineLimit(1)
+            Spacer(minLength: 0)
+            if let due = EventKitService.dueDate(reminder), reminder.dueDateComponents?.hour != nil {
+                Text(due.formatted("HHmm")).font(.system(size: 10.5).monospacedDigit())
+                    .foregroundStyle(due < Date() && !done ? Theme.red : Theme.tertiary)
+            }
+        }
+        .frame(height: 17)
     }
 }

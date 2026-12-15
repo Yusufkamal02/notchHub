@@ -23,6 +23,7 @@ final class NotesService: ObservableObject {
     private var lastFetch = Date.distantPast
     private var timer: Timer?
     private let queue = DispatchQueue(label: "NotchHub.notes")
+    private var pending = false
 
     private static let fieldSep = "\u{1F}"
     private static let recordSep = "\u{1E}"
@@ -35,49 +36,122 @@ final class NotesService: ObservableObject {
         }
     }
 
+    /// Names of the trash folder in each account ("Recently Deleted" is localized).
+    private static let trashNames = ["Recently Deleted", "Baru Dihapus", "Baru Saja Dihapus", "Terakhir Dihapus"]
+    static let maxNotes = 30
+
+    /// Current search ("" = most recent notes).
+    @Published private(set) var query = ""
+    private var searchWork: DispatchWorkItem?
+
+    func search(_ q: String) {
+        let t = q.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard t != query else { return }
+        query = t
+        searchWork?.cancel()
+        let work = DispatchWorkItem { [weak self] in self?.refresh(force: true) }
+        searchWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: work)
+    }
+
+    /// Two passes: (1) id + modification date of every note (one Apple Event each, fast)
+    /// and the ids in "Recently Deleted"; (2) title + text of only the newest ones.
     func refresh(force: Bool) {
-        guard force || notes.isEmpty, !loading else { return }
+        guard force || notes.isEmpty else { return }
+        if loading { pending = true; return }
         loading = true
-        let script = """
+        let q = query
+        let trash = Self.trashNames.map { "\"\(Self.asString($0))\"" }.joined(separator: ", ")
+        let filter = q.isEmpty ? "every note" : "(every note whose (name contains \"\(Self.asString(q))\" or plaintext contains \"\(Self.asString(q))\"))"
+        let listScript = """
         set fs to (ASCII character 31)
         set rs to (ASCII character 30)
         tell application "Notes"
-            set out to ""
-            set ns to notes
-            set c to count of ns
-            if c > 12 then set c to 12
-            repeat with i from 1 to c
-                set n to item i of ns
-                set out to out & (id of n) & fs & (name of n) & fs & ((modification date of n) as «class isot» as string) & fs & (plaintext of n) & rs
+            set ids to id of \(filter)
+            set ds to modification date of \(filter)
+            set trashIDs to {}
+            repeat with a in accounts
+                repeat with fname in {\(trash)}
+                    try
+                        set trashIDs to trashIDs & (id of notes of folder (fname as text) of a)
+                    end try
+                end repeat
             end repeat
-            return out
         end tell
+        set out to ""
+        repeat with i from 1 to count of ids
+            set out to out & (item i of ids) & fs & ((item i of ds) as «class isot» as string) & rs
+        end repeat
+        set out to out & "#TRASH#"
+        repeat with t in trashIDs
+            set out to out & t & rs
+        end repeat
+        return out
         """
         queue.async { [weak self] in
-            let (out, err) = Self.osascript(script)
+            let (listOut, listErr) = Self.osascript(listScript)
             var items: [NoteItem] = []
-            if let out {
+            var err = listErr
+            if let listOut {
                 let iso = DateFormatter()
                 iso.dateFormat = "yyyy-MM-dd'T'HH:mm:ss"
-                for rec in out.components(separatedBy: Self.recordSep) {
+                let parts = listOut.components(separatedBy: "#TRASH#")
+                let trashIDs = Set((parts.count > 1 ? parts[1] : "").components(separatedBy: Self.recordSep)
+                    .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty })
+                var rows: [(String, Date)] = []
+                for rec in parts[0].components(separatedBy: Self.recordSep) {
                     let f = rec.components(separatedBy: Self.fieldSep)
-                    guard f.count >= 4 else { continue }
-                    let body = String(f[3...].joined(separator: " ").prefix(4000))
-                    items.append(NoteItem(id: f[0].trimmingCharacters(in: .whitespacesAndNewlines), title: f[1],
-                                          modified: iso.date(from: f[2]) ?? Date(), body: body))
+                    guard f.count >= 2 else { continue }
+                    let id = f[0].trimmingCharacters(in: .whitespacesAndNewlines)
+                    guard !id.isEmpty, !trashIDs.contains(id) else { continue }
+                    rows.append((id, iso.date(from: f[1]) ?? .distantPast))
                 }
-                items.sort { $0.modified > $1.modified }
+                rows.sort { $0.1 > $1.1 }
+                let top = rows.prefix(Self.maxNotes)
+                if !top.isEmpty {
+                    let idList = top.map { "\"\(Self.asString($0.0))\"" }.joined(separator: ", ")
+                    let detailScript = """
+                    set fs to (ASCII character 31)
+                    set rs to (ASCII character 30)
+                    tell application "Notes"
+                        set out to ""
+                        repeat with nid in {\(idList)}
+                            try
+                                set n to note id (nid as text)
+                                set out to out & (nid as text) & fs & (name of n) & fs & (plaintext of n) & rs
+                            end try
+                        end repeat
+                        return out
+                    end tell
+                    """
+                    let (out, e) = Self.osascript(detailScript, timeout: 30)
+                    err = e
+                    let dates = Dictionary(top.map { ($0.0, $0.1) }, uniquingKeysWith: { a, _ in a })
+                    for rec in (out ?? "").components(separatedBy: Self.recordSep) {
+                        let f = rec.components(separatedBy: Self.fieldSep)
+                        guard f.count >= 3 else { continue }
+                        let id = f[0].trimmingCharacters(in: .whitespacesAndNewlines)
+                        let body = String(f[2...].joined(separator: " ").prefix(4000))
+                        items.append(NoteItem(id: id, title: f[1], modified: dates[id] ?? Date(), body: body))
+                    }
+                    items.sort { $0.modified > $1.modified }
+                    if out == nil { items = [] }
+                } else {
+                    err = nil
+                }
             }
+            let ok = listOut != nil && (err == nil || !items.isEmpty)
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.loading = false
                 self.lastFetch = Date()
-                if out != nil {
+                if ok {
                     self.notes = items
                     self.error = nil
                 } else {
-                    self.error = err
+                    self.error = err ?? "unknown"
                 }
+                if self.pending { self.pending = false; self.refresh(force: true) }
             }
         }
     }
@@ -142,12 +216,13 @@ struct NotesModuleView: View {
     @ObservedObject var service = NotesService.shared
     @Local private var selectedID: String?
     @Local private var draft = ""
+    @Local private var searchText = ""
 
     private let yellow = Color(red: 1, green: 0.8, blue: 0.0)
 
     var body: some View {
         Group {
-            if let err = service.error, service.notes.isEmpty {
+            if let err = service.error, service.notes.isEmpty, service.query.isEmpty {
                 PermissionCard(icon: "note.text",
                                title: tr("Izinkan NotchHub mengakses Catatan", "Allow NotchHub to access Notes"),
                                message: err.contains("-1743") || err.lowercased().contains("not allowed")
@@ -175,8 +250,22 @@ struct NotesModuleView: View {
     private var list: some View {
         Card(padding: 10) {
             VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 6) {
+                    Image(systemName: "magnifyingglass").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.secondary)
+                    TextField(tr("Cari semua catatan", "Search all notes"), text: Binding(get: { searchText }, set: { v in
+                        searchText = v
+                        service.search(v)
+                    }))
+                    .textFieldStyle(.plain).font(.system(size: 12.5))
+                    if !searchText.isEmpty {
+                        Button { searchText = ""; service.search("") } label: { Image(systemName: "xmark.circle.fill") }
+                            .buttonStyle(.plain).foregroundStyle(Theme.secondary)
+                    }
+                }
+                .padding(.horizontal, 8).frame(height: 26)
+                .background(RoundedRectangle(cornerRadius: 7).fill(Theme.field))
                 HStack {
-                    SectionLabel(text: tr("Terbaru", "Recent"), color: yellow)
+                    SectionLabel(text: service.query.isEmpty ? tr("Terbaru", "Recent") : tr("Hasil · \(service.notes.count)", "Results · \(service.notes.count)"), color: yellow)
                     Spacer()
                     if service.loading { ProgressView().controlSize(.mini) }
                     Button { service.refresh(force: true) } label: { Image(systemName: "arrow.clockwise") }
@@ -234,7 +323,8 @@ struct NotesModuleView: View {
                 } else {
                     VStack(spacing: 6) {
                         if service.loading { ProgressView().controlSize(.small) }
-                        Text(service.loading ? tr("Membaca Catatan…", "Reading Notes…") : tr("Belum ada catatan", "No notes yet"))
+                        Text(service.loading ? tr("Membaca Catatan…", "Reading Notes…")
+                             : (service.query.isEmpty ? tr("Belum ada catatan", "No notes yet") : tr("Tidak ada catatan yang cocok", "No matching notes")))
                             .font(.system(size: 12)).foregroundStyle(Theme.secondary)
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)

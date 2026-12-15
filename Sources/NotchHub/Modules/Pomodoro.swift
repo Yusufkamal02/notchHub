@@ -133,7 +133,15 @@ final class PomodoroTimer: ObservableObject {
         endDate = nil
         let finished = phase
         if finished == .focus {
-            if notify || wasRunning { recordSession() }
+            // Only a focus block that ran to the end counts; "lewati" does not.
+            guard notify else {
+                _ = wasRunning
+                phase = .shortBreak
+                remaining = duration(of: phase)
+                NotchController.shared.refreshLiveActivity()
+                return
+            }
+            recordSession()
             sessionsSinceLong += 1
             phase = sessionsSinceLong >= 4 ? .longBreak : .shortBreak
             if phase == .longBreak { sessionsSinceLong = 0 }
@@ -159,6 +167,26 @@ final class PomodoroTimer: ObservableObject {
         sessionsToday += 1
         d.set(Self.dayKey(), forKey: "pomodoroDay")
         d.set(sessionsToday, forKey: "pomodoroSessions")
+        // Per-day history (minutes of finished focus), kept for 60 days.
+        var h = history
+        h[Self.dayKey(), default: 0] += Int(duration(of: .focus) / 60)
+        let cutoff = Self.dayKey(Calendar.current.date(byAdding: .day, value: -60, to: Date())!)
+        h = h.filter { $0.key >= cutoff }
+        d.set(h, forKey: "pomodoroHistory")
+        history = h
+    }
+
+    /// Focus minutes per day ("yyyy-MM-dd" → minutes).
+    @Published private(set) var history: [String: Int] = UserDefaults.standard.dictionary(forKey: "pomodoroHistory") as? [String: Int] ?? [:]
+
+    /// The last 7 days, oldest first: (day, minutes).
+    var lastWeek: [(Date, Int)] {
+        let cal = Calendar.current
+        let today = cal.startOfDay(for: Date())
+        return (0..<7).reversed().map { back in
+            let day = cal.date(byAdding: .day, value: -back, to: today)!
+            return (day, history[Self.dayKey(day)] ?? 0)
+        }
     }
 }
 
@@ -236,17 +264,22 @@ struct PomodoroView: View {
                             .labelsHidden()
                             .onChange(of: settings.pomodoroFocus) { _, _ in timer.setFocusMinutes(settings.pomodoroFocus) }
                     }
-                    SectionLabel(text: tr("Sesi hari ini", "Sessions today"))
-                    HStack(spacing: 7) {
-                        ForEach(0..<max(8, timer.sessionsToday), id: \.self) { i in
-                            Circle()
-                                .fill(i < timer.sessionsToday ? Theme.orange : Color.white.opacity(0.12))
-                                .frame(width: 12, height: 12)
+                    HStack(alignment: .bottom, spacing: 16) {
+                        VStack(alignment: .leading, spacing: 6) {
+                            SectionLabel(text: tr("Sesi hari ini", "Sessions today"))
+                            HStack(spacing: 6) {
+                                ForEach(0..<max(4, min(timer.sessionsToday, 8)), id: \.self) { i in
+                                    Circle()
+                                        .fill(i < timer.sessionsToday ? Theme.orange : Color.white.opacity(0.12))
+                                        .frame(width: 11, height: 11)
+                                }
+                            }
+                            Text("\(timer.sessionsToday) · \(timer.history[PomodoroTimer.dayKey()] ?? 0) \(tr("mnt fokus", "min focused"))")
+                                .font(.system(size: 12, weight: .medium))
+                                .foregroundStyle(Theme.secondary)
                         }
-                        Text("\(timer.sessionsToday) · \(timer.sessionsToday * settings.pomodoroFocus) \(tr("mnt fokus", "min focused"))")
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundStyle(Theme.secondary)
-                            .padding(.leading, 6)
+                        Spacer(minLength: 0)
+                        weekChart
                     }
                 }
             }
@@ -254,6 +287,31 @@ struct PomodoroView: View {
         .padding(.horizontal, 20)
         .padding(.top, 4)
         .padding(.bottom, 16)
+    }
+
+    /// Focus minutes for the last 7 days.
+    private var weekChart: some View {
+        let week = timer.lastWeek
+        let maxM = max(week.map(\.1).max() ?? 0, 25)
+        let total = week.map(\.1).reduce(0, +)
+        return VStack(alignment: .trailing, spacing: 4) {
+            Text(tr("7 hari · \(durationText(Double(total) * 60))", "7 days · \(durationText(Double(total) * 60))"))
+                .font(.system(size: 10.5, weight: .semibold)).foregroundStyle(Theme.secondary)
+            HStack(alignment: .bottom, spacing: 5) {
+                ForEach(week, id: \.0) { day, m in
+                    let isToday = Calendar.current.isDateInToday(day)
+                    VStack(spacing: 3) {
+                        RoundedRectangle(cornerRadius: 3)
+                            .fill(isToday ? Theme.orange : Theme.orange.opacity(0.45))
+                            .frame(width: 14, height: max(3, 38 * CGFloat(m) / CGFloat(maxM)))
+                            .help("\(day.formatted("EEEdMMM")): \(m) \(tr("mnt", "min"))")
+                        Text(day.formatted("EEEEE")).font(.system(size: 9.5, weight: .semibold))
+                            .foregroundStyle(isToday ? Theme.orange : Theme.tertiary)
+                    }
+                }
+            }
+            .frame(height: 52, alignment: .bottom)
+        }
     }
 
     private func circleIcon(_ name: String, size: CGFloat, fill: Color) -> some View {

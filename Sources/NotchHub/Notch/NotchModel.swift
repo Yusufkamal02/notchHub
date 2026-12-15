@@ -54,7 +54,7 @@ enum Module: String, CaseIterable, Identifiable {
         case .dashboard: return 400
         case .rak: return 440
         case .media: return 330
-        case .pomodoro: return 312
+        case .pomodoro: return 336
         case .calendar: return 372
         case .tasks: return 380
         case .notes: return 344
