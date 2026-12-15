@@ -1,8 +1,10 @@
+import AppKit
 import EventKit
 import SwiftUI
 
 struct CalendarModuleView: View {
     @ObservedObject var ek = EventKitService.shared
+    @ObservedObject var ui = CalendarUIState.shared
     @Local private var selected = Calendar.current.startOfDay(for: Date())
 
     var body: some View {
@@ -11,7 +13,11 @@ struct CalendarModuleView: View {
                 HStack(spacing: 14) {
                     MonthGrid(selected: $selected)
                         .frame(width: 330)
-                    AgendaList(day: selected)
+                    if ui.draft != nil {
+                        EventEditor()
+                    } else {
+                        AgendaList(day: selected)
+                    }
                 }
             } else {
                 PermissionCard(icon: "calendar.badge.exclamationmark",
@@ -144,6 +150,15 @@ struct AgendaList: View {
                     Spacer()
                     Text(tr("\(items.count) acara", "\(items.count) events"))
                         .font(.system(size: 11.5, weight: .medium)).foregroundStyle(Theme.secondary)
+                    Button { CalendarUIState.shared.draft = EventDraft(day: day) } label: {
+                        Label(tr("Acara baru", "New event"), systemImage: "plus")
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .foregroundStyle(Theme.red)
+                            .padding(.horizontal, 8).padding(.vertical, 3)
+                            .background(Capsule().fill(Theme.red.opacity(0.15)))
+                            .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
                 }
                 if items.isEmpty {
                     VStack(spacing: 6) {
@@ -198,5 +213,21 @@ struct EventRow: View {
         .padding(.vertical, 7)
         .padding(.horizontal, 10)
         .background(RoundedRectangle(cornerRadius: 10).fill(event.calendar.swiftColor.opacity(isNow ? 0.22 : 0.1)))
+        .contentShape(Rectangle())
+        .onTapGesture { CalendarUIState.shared.draft = EventDraft(event) }
+        .contextMenu {
+            let editable = event.calendar?.allowsContentModifications ?? false
+            Button(editable ? tr("Ubah…", "Edit…") : tr("Lihat detail", "Show details")) { CalendarUIState.shared.draft = EventDraft(event) }
+            if let url = event.url { Button(tr("Buka tautan", "Open link")) { NSWorkspace.shared.open(url) } }
+            if editable {
+                Divider()
+                if event.hasRecurrenceRules {
+                    Button(tr("Hapus acara ini saja", "Delete This Event Only"), role: .destructive) { EventKitService.shared.deleteEvent(event) }
+                    Button(tr("Hapus semua acara berikutnya", "Delete All Future Events"), role: .destructive) { EventKitService.shared.deleteEvent(event, future: true) }
+                } else {
+                    Button(tr("Hapus", "Delete"), role: .destructive) { EventKitService.shared.deleteEvent(event) }
+                }
+            }
+        }
     }
 }

@@ -15,6 +15,8 @@ final class TasksUIState: ObservableObject {
     /// Row being renamed inline.
     @Published var editingID: String?
     @Published var showCompleted = false
+    /// Reminder open in the details editor (nil = the list is shown).
+    @Published var draft: ReminderDraft?
     /// Ticked rows that stay visible briefly before they move to "Selesai" (like Reminders).
     @Published var pendingDone: Set<String> = []
 
@@ -42,6 +44,7 @@ final class TasksUIState: ObservableObject {
         pendingDone.remove(id)
         if selectedID == id { selectedID = nil }
         if editingID == id { editingID = nil }
+        if draft?.id == id { draft = nil }
         if EventKitService.shared.delete(r) {
             NotchController.shared.showToast(tr("Pengingat dihapus", "Reminder deleted"), icon: "trash")
         }
@@ -49,7 +52,7 @@ final class TasksUIState: ObservableObject {
 
     /// ⌫ / Delete on the selected row. Returns true when handled.
     func deleteSelected() -> Bool {
-        guard editingID == nil, let id = selectedID else { return false }
+        guard editingID == nil, draft == nil, let id = selectedID else { return false }
         let ek = EventKitService.shared
         guard let r = (ek.reminders + ek.completed).first(where: { $0.calendarItemIdentifier == id }) else { return false }
         delete(r)
@@ -69,7 +72,7 @@ struct TasksModuleView: View {
         case .today: return ek.reminders.filter(EventKitService.isToday)
         case .scheduled: return ek.reminders.filter { $0.dueDateComponents != nil }
         case .all: return ek.reminders
-        case .priority: return ek.reminders.filter { $0.priority >= 1 && $0.priority <= 4 }
+        case .priority: return ek.reminders.filter { $0.priority > 0 }
         case .list(let id): return ek.reminders.filter { $0.calendar.calendarIdentifier == id }
         }
     }
@@ -80,7 +83,7 @@ struct TasksModuleView: View {
         case .today: return ek.completed.filter { ($0.completionDate ?? .distantPast) >= startOfDay }
         case .scheduled: return ek.completed.filter { $0.dueDateComponents != nil }
         case .all: return ek.completed
-        case .priority: return ek.completed.filter { $0.priority >= 1 && $0.priority <= 4 }
+        case .priority: return ek.completed.filter { $0.priority > 0 }
         case .list(let id): return ek.completed.filter { $0.calendar.calendarIdentifier == id }
         }
     }
@@ -90,7 +93,7 @@ struct TasksModuleView: View {
         case .today: return tr("Hari Ini", "Today")
         case .scheduled: return tr("Terjadwal", "Scheduled")
         case .all: return tr("Semua", "All")
-        case .priority: return tr("Ditandai", "Flagged")
+        case .priority: return tr("Prioritas", "Priority")
         case .list(let id): return ek.reminderLists.first { $0.calendarIdentifier == id }?.title ?? ""
         }
     }
@@ -110,7 +113,11 @@ struct TasksModuleView: View {
             if ek.hasReminders {
                 HStack(spacing: 14) {
                     sidebar.frame(width: 330)
-                    list
+                    if ui.draft != nil {
+                        ReminderEditor()
+                    } else {
+                        list
+                    }
                 }
             } else {
                 PermissionCard(icon: "checklist",
@@ -179,6 +186,34 @@ struct TasksModuleView: View {
         .buttonStyle(.plain)
     }
 
+    private var targetList: EKCalendar? {
+        if case .list(let id) = filter { return ek.reminderLists.first { $0.calendarIdentifier == id } }
+        return nil
+    }
+
+    private func scheduleHint(_ p: QuickParse) -> String {
+        var d = ReminderDraft()
+        d.date = p.date ?? Date(); d.hasTime = p.hasTime
+        let base = scheduleText(d)
+        return p.repeatRule == .none ? base : "\(base) · \(p.repeatRule.title)"
+    }
+
+    /// Opens the details editor for a new reminder, prefilled from the quick-add field.
+    private func openNewEditor(_ p: QuickParse) {
+        var d = ReminderDraft()
+        d.title = p.title
+        d.listID = targetList?.calendarIdentifier
+        d.repeatRule = p.repeatRule
+        if let date = p.date {
+            d.hasDate = true; d.hasTime = p.hasTime; d.date = date
+        } else if filter == .today || filter == .scheduled {
+            d.hasDate = true
+        }
+        if filter == .priority { d.priority = .high }
+        newTitle = ""
+        ui.draft = d
+    }
+
     private var list: some View {
         let rows = items(filter)
         let done = ui.showCompleted ? doneItems(filter) : []
@@ -202,18 +237,31 @@ struct TasksModuleView: View {
                     }
                     .buttonStyle(.plain)
                 }
+                let parsed = QuickParse.parse(newTitle)
                 HStack(spacing: 8) {
                     Image(systemName: "plus.circle.fill").foregroundStyle(color(filter))
-                    TextField(tr("Pengingat baru… (⌃⌥T)", "New reminder… (⌃⌥T)"), text: $newTitle)
+                    TextField(tr("Pengingat baru… mis. \"Rapat besok jam 3 sore\" (⌃⌥T)",
+                                 "New reminder… e.g. \"Call mom tomorrow at 7pm\" (⌃⌥T)"), text: $newTitle)
                         .textFieldStyle(.plain)
                         .font(.system(size: 13))
                         .focused($addFocused)
                         .onSubmit {
-                            var target: EKCalendar?
-                            if case .list(let id) = filter { target = ek.reminderLists.first { $0.calendarIdentifier == id } }
-                            ek.addReminder(newTitle, list: target, dueToday: filter == .today)
+                            ek.addReminder(newTitle, list: targetList, dueToday: filter == .today || filter == .scheduled)
                             newTitle = ""
                         }
+                    if parsed.isScheduled {
+                        Label(scheduleHint(parsed), systemImage: parsed.repeatRule == .none ? "calendar" : "repeat")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(color(filter))
+                            .padding(.horizontal, 7).padding(.vertical, 2)
+                            .background(Capsule().fill(color(filter).opacity(0.15)))
+                            .lineLimit(1).fixedSize()
+                    }
+                    Button { openNewEditor(parsed) } label: {
+                        Image(systemName: "calendar.badge.plus").font(.system(size: 13, weight: .semibold))
+                    }
+                    .buttonStyle(.plain).foregroundStyle(color(filter))
+                    .help(tr("Atur tanggal, jam, pengulangan…", "Set date, time, repeat…"))
                 }
                 .padding(.horizontal, 10)
                 .frame(height: 30)
@@ -296,8 +344,9 @@ struct ReminderRow: View {
                         .onChange(of: editFocused) { _, focused in if !focused && isEditing { finishEdit(save: true) } }
                 } else {
                     HStack(spacing: 4) {
-                        if reminder.priority >= 1 && reminder.priority <= 4 {
-                            Text("!!!").font(.system(size: 12, weight: .bold)).foregroundStyle(Theme.orange)
+                        let prio = PriorityOption.from(reminder.priority)
+                        if prio != .none {
+                            Text(prio.marks).font(.system(size: 12, weight: .bold)).foregroundStyle(Theme.orange)
                         }
                         Text(reminder.title ?? "")
                             .font(.system(size: 13))
@@ -306,15 +355,36 @@ struct ReminderRow: View {
                             .lineLimit(1)
                     }
                 }
+                if let notes = reminder.notes, !notes.isEmpty, !isEditing {
+                    Text(notes.replacingOccurrences(of: "\n", with: " "))
+                        .font(.system(size: 11)).foregroundStyle(Theme.secondary).lineLimit(1)
+                }
                 if let due = EventKitService.dueDate(reminder) {
-                    let overdue = !isDone && due < Calendar.current.startOfDay(for: Date())
-                    Text(dueText(due))
-                        .font(.system(size: 11))
-                        .foregroundStyle(overdue ? Theme.red : Theme.secondary)
+                    let hasTime = reminder.dueDateComponents?.hour != nil
+                    let overdue = !isDone && (hasTime ? due < Date() : due < Calendar.current.startOfDay(for: Date()))
+                    HStack(spacing: 4) {
+                        Text(dueText(due))
+                        if let rep = RepeatOption.label(reminder.recurrenceRules) {
+                            Image(systemName: "repeat").font(.system(size: 9, weight: .bold))
+                            Text(rep)
+                        }
+                        if reminder.hasAlarms { Image(systemName: "bell.fill").font(.system(size: 8.5)) }
+                    }
+                    .font(.system(size: 11))
+                    .foregroundStyle(overdue ? Theme.red : Theme.secondary)
                 }
             }
             Spacer(minLength: 6)
             if hovering || isSelected {
+                Button { ui.draft = ReminderDraft(reminder) } label: {
+                    Image(systemName: "info.circle")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(color)
+                        .frame(width: 24, height: 20)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help(tr("Detail: tanggal, jam, ulangi, catatan…", "Details: date, time, repeat, notes…"))
                 Button { ui.delete(reminder) } label: {
                     Image(systemName: "trash")
                         .font(.system(size: 12, weight: .semibold))
@@ -337,15 +407,17 @@ struct ReminderRow: View {
         .onTapGesture { ui.selectedID = isSelected ? nil : id }
         .contextMenu {
             Button(isDone ? tr("Tandai belum selesai", "Mark as Not Done") : tr("Tandai selesai", "Mark as Done")) { ui.toggle(reminder) }
+            Button(tr("Detail…", "Details…")) { ui.draft = ReminderDraft(reminder) }
             Button(tr("Ubah nama", "Rename")) { startEdit() }
             Menu(tr("Tenggat", "Due date")) {
                 Button(tr("Hari ini", "Today")) { EventKitService.shared.setDue(reminder, days: 0) }
                 Button(tr("Besok", "Tomorrow")) { EventKitService.shared.setDue(reminder, days: 1) }
                 Button(tr("Minggu depan", "Next week")) { EventKitService.shared.setDue(reminder, days: 7) }
+                Button(tr("Atur tanggal & jam…", "Set date & time…")) { ui.draft = ReminderDraft(reminder) }
                 Divider()
                 Button(tr("Tanpa tenggat", "No due date")) { EventKitService.shared.setDue(reminder, days: nil) }
             }
-            Button(reminder.priority >= 1 && reminder.priority <= 4 ? tr("Hapus tanda", "Unflag") : tr("Tandai penting", "Flag")) {
+            Button(reminder.priority > 0 ? tr("Hapus prioritas", "Remove priority") : tr("Tandai penting", "Mark as important")) {
                 EventKitService.shared.togglePriority(reminder)
             }
             Divider()

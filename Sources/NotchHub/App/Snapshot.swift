@@ -58,6 +58,15 @@ enum Snapshot {
         for m in Module.allCases where m != .rak && m != .media && (only == nil || only == m.rawValue) {
             render("m-\(m.rawValue)") { model.module = m }
         }
+        // Editors (details of a reminder, new event).
+        var rd = ReminderDraft()
+        rd.title = "Rapat tim mingguan"; rd.notes = "Bawa laporan Q4"; rd.hasDate = true; rd.hasTime = true
+        rd.repeatRule = .weekly; rd.priority = .medium
+        render("e-reminder-editor") { model.module = .tasks; TasksUIState.shared.draft = rd }
+        render("e-event-editor") { TasksUIState.shared.draft = nil; model.module = .calendar
+            var ed = EventDraft(day: Date()); ed.title = "Presentasi klien"; ed.location = "Ruang 3"; CalendarUIState.shared.draft = ed }
+        TasksUIState.shared.draft = nil; CalendarUIState.shared.draft = nil
+        render("e-tasks-quickadd") { model.module = .tasks }
         // Overflow check: lay every state out at the panel size and report anything that
         // asks for more room than it is given.
         var overflow = 0
@@ -76,6 +85,12 @@ enum Snapshot {
             let content = CGSize(width: NotchModel.expandedWidth, height: model.contentHeight(for: m))
             measure("module \(m.rawValue)", ModuleContent(module: m), content)
             measure("header \(m.rawValue)", HeaderView().padding(.horizontal, 28), CGSize(width: NotchModel.expandedWidth, height: 60))
+        }
+        TasksUIState.shared.draft = rd
+        CalendarUIState.shared.draft = EventDraft(day: Date())
+        for m in [Module.tasks, .calendar] {
+            model.module = m
+            measure("editor \(m.rawValue)", ModuleContent(module: m), CGSize(width: NotchModel.expandedWidth, height: model.contentHeight(for: m)))
         }
         model.mode = .collapsed; model.liveActivity = true
         measure("collapsed", CollapsedView(), model.currentSize)
