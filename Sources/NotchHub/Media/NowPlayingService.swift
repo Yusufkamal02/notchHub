@@ -226,7 +226,19 @@ final class NowPlayingService: ObservableObject {
 
     // MARK: Controls
 
-    func togglePlayPause() { command(2, appleScript: "playpause") }
+    /// Sends an explicit Play (0) or Pause (1): many sources (Safari / web players,
+    /// YouTube) don't support MediaRemote's TogglePlayPause (2) and ignore it.
+    func togglePlayPause() {
+        let wasPlaying = info.isPlaying
+        command(wasPlaying ? 1 : 0, appleScript: "playpause")
+        // Show the new state at once; the adapter's stream confirms it shortly after.
+        var n = info
+        n.elapsed = n.elapsedNow()
+        n.timestamp = Date()
+        n.isPlaying = !wasPlaying
+        info = n
+        NotchController.shared.refreshLiveActivity()
+    }
     func next() { command(4, appleScript: "next track") }
     func previous() { command(5, appleScript: "previous track") }
 
