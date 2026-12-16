@@ -144,3 +144,7 @@ Cek tampilan tanpa izin perekaman layar: `.build/debug/NotchHub --snapshot /tmp/
 - Widget Dashboard yang bisa diatur ulang.
 - Statistik Screen Time mingguan.
 - Catatan: edit/hapus, folder. Tugas: subtugas, kelola daftar. Kalender: tampilan minggu, tombol gabung rapat.
+
+## Lisensi
+
+MIT, lihat [LICENSE](LICENSE). `Vendor/mediaremote-adapter` memakai lisensi BSD-3 miliknya sendiri.
