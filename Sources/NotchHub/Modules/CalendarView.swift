@@ -10,13 +10,17 @@ struct CalendarModuleView: View {
     var body: some View {
         Group {
             if ek.hasEvents {
-                HStack(spacing: 14) {
-                    MonthGrid(selected: $selected)
-                        .frame(width: 330)
-                    if ui.draft != nil {
-                        EventEditor()
-                    } else {
-                        AgendaList(day: selected)
+                if ui.weekMode && ui.draft == nil {
+                    WeekView()
+                } else {
+                    HStack(spacing: 14) {
+                        MonthGrid(selected: $selected)
+                            .frame(width: 330)
+                        if ui.draft != nil {
+                            EventEditor()
+                        } else {
+                            AgendaList(day: selected)
+                        }
                     }
                 }
             } else {
@@ -148,6 +152,7 @@ struct AgendaList: View {
                     Text(day.formatted("EEEEdMMMM")).font(.system(size: 12)).foregroundStyle(Theme.secondary)
                         .opacity(Calendar.current.isDateInToday(day) ? 1 : 0)
                     Spacer()
+                    CalendarModeToggle()
                     Text(tr("\(items.count) acara", "\(items.count) events"))
                         .font(.system(size: 11.5, weight: .medium)).foregroundStyle(Theme.secondary)
                     Button { CalendarUIState.shared.draft = EventDraft(day: day) } label: {
@@ -203,6 +208,7 @@ struct EventRow: View {
                 }
             }
             Spacer()
+            if event.endDate > now { JoinButton(event: event) }
             if isNow {
                 Text(tr("Sekarang", "Now")).font(.system(size: 10.5, weight: .bold))
                     .foregroundStyle(.black)
@@ -218,6 +224,7 @@ struct EventRow: View {
         .contextMenu {
             let editable = event.calendar?.allowsContentModifications ?? false
             Button(editable ? tr("Ubah…", "Edit…") : tr("Lihat detail", "Show details")) { CalendarUIState.shared.draft = EventDraft(event) }
+            if let (url, service) = event.meetingURL { Button(tr("Gabung \(service.rawValue)", "Join \(service.rawValue)")) { NSWorkspace.shared.open(url) } }
             if let url = event.url { Button(tr("Buka tautan", "Open link")) { NSWorkspace.shared.open(url) } }
             if editable {
                 Divider()

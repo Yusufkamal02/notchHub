@@ -32,7 +32,7 @@ enum Snapshot {
                 .environmentObject(NowPlayingService.shared)
                 .environmentObject(LyricsService.shared)
                 .frame(width: size.width + 40, height: size.height + 20)
-                .background(Color(white: 0.75))
+                .background(ProcessInfo.processInfo.environment["SNAP_README"] != nil ? Color.clear : Color(white: 0.75))
             let host = NSHostingView(rootView: root)
             host.frame = NSRect(x: 0, y: 0, width: size.width + 40, height: size.height + 20)
             let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
@@ -46,6 +46,30 @@ enum Snapshot {
             print("wrote \(name).png")
         }
 
+        if ProcessInfo.processInfo.environment["SNAP_README"] != nil {
+            readmeData()
+            let savedTarget = PomodoroTimer.shared.target
+            PomodoroTimer.shared.target = "Menulis laporan Q4"
+            render("dashboard") { model.mode = .expanded; model.module = .dashboard }
+            render("rak") { model.module = .rak }
+            render("media") { model.module = .media }
+            render("calendar-week") { model.module = .calendar; CalendarUIState.shared.weekMode = true }
+            render("calendar-editor") { CalendarUIState.shared.weekMode = false
+                var d = EventDraft(day: Date()); d.title = "Presentasi klien"; d.location = "https://zoom.us/j/123456789"
+                d.repeatRule = .weekly; CalendarUIState.shared.draft = d }
+            CalendarUIState.shared.draft = nil
+            render("tasks") { model.module = .tasks }
+            render("tasks-editor") {
+                var d = ReminderDraft(); d.title = "Rapat tim mingguan"; d.notes = "Bawa laporan Q4"
+                d.hasDate = true; d.hasTime = true; d.repeatRule = .weekly; d.priority = .medium
+                TasksUIState.shared.draft = d }
+            TasksUIState.shared.draft = nil
+            render("pomodoro") { model.module = .pomodoro }
+            render("weather") { model.module = .weather }
+            render("screentime") { model.module = .screentime }
+            PomodoroTimer.shared.target = savedTarget
+            exit(0)
+        }
         render("1-collapsed-live") { model.liveActivity = true; model.mode = .collapsed }
         render("2-toast") { model.toastText = L.f("rak.toast", "halo@contoh.com", 12); model.mode = .toast }
         render("3-rak") { model.mode = .expanded; model.module = .rak
@@ -66,6 +90,28 @@ enum Snapshot {
         render("e-event-editor") { TasksUIState.shared.draft = nil; model.module = .calendar
             var ed = EventDraft(day: Date()); ed.title = "Presentasi klien"; ed.location = "Ruang 3"; CalendarUIState.shared.draft = ed }
         TasksUIState.shared.draft = nil; CalendarUIState.shared.draft = nil
+        render("e-calendar-week") {
+            let ek = EventKitService.shared
+            let cal = EKCalendar(for: .event, eventStore: ek.store); cal.title = "Kerja"; cal.color = .systemBlue
+            let home = EKCalendar(for: .event, eventStore: ek.store); home.title = "Pribadi"; home.color = .systemOrange
+            let c = Calendar.current
+            let samples: [(Int, Int, String, EKCalendar, String?)] = [
+                (0, 9, "Standup tim", cal, "https://us02web.zoom.us/j/123456789"),
+                (0, 14, "Review desain", cal, "https://meet.google.com/abc-defg-hij"),
+                (1, 10, "Presentasi klien", cal, nil), (2, 19, "Makan malam keluarga", home, nil),
+                (3, 13, "Sync mingguan", cal, "https://teams.microsoft.com/l/meetup-join/19%3a"),
+                (4, 8, "Gym", home, nil), (-1, 15, "Wawancara", cal, "https://zoom.us/j/987654321")]
+            ek.events = samples.map { off, h, t, k, link in
+                let e = EKEvent(eventStore: ek.store); e.calendar = k; e.title = t
+                let d = c.date(byAdding: .day, value: off, to: c.startOfDay(for: Date()))!
+                e.startDate = c.date(bySettingHour: h, minute: 0, second: 0, of: d)!; e.endDate = e.startDate.addingTimeInterval(3600)
+                if let link { e.url = URL(string: link) }
+                return e
+            }
+            model.module = .calendar; CalendarUIState.shared.weekMode = true
+        }
+        render("e-calendar-agenda-join") { CalendarUIState.shared.weekMode = false; CalendarUIState.shared.draft = nil }
+        render("e-dashboard-join") { model.module = .dashboard }
         render("e-tasks-quickadd") { model.module = .tasks }
         // Overflow check: lay every state out at the panel size and report anything that
         // asks for more room than it is given.
@@ -181,6 +227,45 @@ enum Snapshot {
             "Baris lirik pertama di sini", "Baris kedua mulai terdengar", "Ini baris yang sedang dinyanyikan sekarang",
             "Lalu baris berikutnya datang", "Dan satu baris lagi", "Penutup bait pertama",
         ].enumerated().map { LyricLine(id: $0.offset, time: Double(20 + $0.offset * 12), text: $0.element) }
+    }
+
+    /// Sample data for the README screenshots (unsaved objects; nothing touches real data).
+    private static func readmeData() {
+        let ek = EventKitService.shared
+        let work = EKCalendar(for: .event, eventStore: ek.store); work.title = "Kerja"; work.color = .systemBlue
+        let home = EKCalendar(for: .event, eventStore: ek.store); home.title = "Pribadi"; home.color = .systemOrange
+        let c = Calendar.current
+        let today = c.startOfDay(for: Date())
+        let samples: [(Int, Int, String, EKCalendar, String?)] = [
+            (0, 9, "Standup tim", work, "https://zoom.us/j/123456789"), (0, 13, "Review desain", work, "https://meet.google.com/abc-defg-hij"),
+            (0, 23, "Baca buku", home, nil), (1, 10, "Presentasi klien", work, nil), (2, 19, "Makan malam keluarga", home, nil),
+            (3, 13, "Sync mingguan", work, "https://teams.microsoft.com/l/meetup-join/x"), (4, 7, "Gym", home, nil),
+            (-1, 15, "Wawancara kandidat", work, nil), (-2, 11, "Belanja bulanan", home, nil)]
+        ek.events = samples.map { off, h, t, k, link in
+            let e = EKEvent(eventStore: ek.store); e.calendar = k; e.title = t
+            let d = c.date(byAdding: .day, value: off, to: today)!
+            e.startDate = c.date(bySettingHour: h, minute: 0, second: 0, of: d)!; e.endDate = e.startDate.addingTimeInterval(3600)
+            if let link { e.url = URL(string: link) }
+            return e
+        }.sorted { $0.startDate < $1.startDate }
+        let list = EKCalendar(for: .reminder, eventStore: ek.store); list.title = "Pengingat"; list.color = .systemOrange
+        let rTitles: [(String, Int?, Int)] = [("Kirim laporan Q4", 15, 1), ("Bayar tagihan listrik", nil, 0),
+                                               ("Telepon ibu", 19, 0), ("Beli kopi", nil, 0)]
+        ek.reminders = rTitles.map { t, h, prio in
+            let r = EKReminder(eventStore: ek.store); r.calendar = list; r.title = t; r.priority = prio
+            var due = c.dateComponents([.year, .month, .day], from: Date()); due.calendar = c
+            if let h { due.hour = h; due.minute = 0 }
+            r.dueDateComponents = due
+            return r
+        }
+        var w = WeatherNow()
+        w.place = "Jakarta"; w.temp = 31; w.feels = 35; w.humidity = 68; w.code = 2; w.isDay = true
+        w.high = 33; w.low = 25; w.uv = 8; w.rainChance = 30
+        w.hours = (0..<10).map { HourForecast(id: $0, time: Date().addingTimeInterval(Double($0) * 3600), temp: 31 - Double($0) / 2,
+                                              code: $0 > 5 ? 61 : 2, isDay: $0 < 4, rain: $0 > 5 ? 60 : 10) }
+        WeatherService.shared.now = w
+        HealthStore.shared.setPreview(HealthData(steps: 6842, moveKcal: 320, moveGoal: 500, exerciseMin: 22, exerciseGoal: 30,
+                                                 standHours: 7, standGoal: 12, sleepMinutes: 412, updatedAt: "2026-12-05T08:00:00+07:00"))
     }
 
     /// Long real-world titles (unsaved objects, nothing touches the user's data).

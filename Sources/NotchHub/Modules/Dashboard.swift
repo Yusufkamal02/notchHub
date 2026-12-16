@@ -63,6 +63,7 @@ struct DashboardView: View {
                         Text(eventTime(ev)).font(.system(size: 12, weight: .medium)).foregroundStyle(ev.calendar.swiftColor).lineLimit(1)
                     }
                 }
+                JoinButton(event: ev)
                 Spacer(minLength: 0)
                 Text(tr("\(ek.events(on: Date()).count) acara hari ini", "\(ek.events(on: Date()).count) events today"))
                     .font(.system(size: 11)).foregroundStyle(Theme.tertiary)

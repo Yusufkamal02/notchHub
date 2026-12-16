@@ -5,6 +5,12 @@ final class CalendarUIState: ObservableObject {
     static let shared = CalendarUIState()
     /// Event open in the editor (nil = the agenda is shown).
     @Published var draft: EventDraft?
+    /// Week view instead of month grid + agenda (remembered).
+    @Published var weekMode = UserDefaults.standard.bool(forKey: "calendarWeekMode") {
+        didSet { UserDefaults.standard.set(weekMode, forKey: "calendarWeekMode") }
+    }
+    /// Any day in the week shown by the week view.
+    @Published var weekStart = Date()
 }
 
 /// New / edit event, like Calendar's event popover: title, location, all-day, start,

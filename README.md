@@ -2,6 +2,17 @@
 
 Aplikasi notch pribadi untuk macOS (menu bar, tanpa ikon Dock) dengan 13 modul: Dashboard, Rak (clipboard), Media, Pomodoro, Kalender, Tugas, Catatan, Progres Hari, Screen Time, Kesehatan, Cuaca, Pintasan, dan Pengaturan.
 
+![Dashboard](docs/screenshots/dashboard.png)
+
+| | |
+|---|---|
+| ![Kalender, tampilan minggu](docs/screenshots/calendar-week.png) | ![Acara baru](docs/screenshots/calendar-editor.png) |
+| ![Tugas](docs/screenshots/tasks.png) | ![Detail pengingat](docs/screenshots/tasks-editor.png) |
+| ![Media](docs/screenshots/media.png) | ![Pomodoro](docs/screenshots/pomodoro.png) |
+| ![Cuaca](docs/screenshots/weather.png) | ![Screen Time](docs/screenshots/screentime.png) |
+
+<sub>Gambar dibuat dengan `SNAP_README=1 build/NotchHub.app/Contents/MacOS/NotchHub --snapshot docs/screenshots` (data contoh, tidak menyentuh data asli).</sub>
+
 ## Build & jalankan
 
 Proyek ini adalah **Swift Package**, jadi bisa di-build **tanpa Xcode** (cukup Command Line Tools):
@@ -80,7 +91,7 @@ Semua status izin bisa dilihat dan diatur di **Pengaturan** (ikon roda gigi).
 Timer fokus 25/5/15 (preset 15/25/45/60 menit atau atur sendiri), target fokus, titik sesi hari ini, dan grafik menit fokus 7 hari terakhir. Saat berjalan, notch tertutup menampilkan cincin + sisa waktu di kiri (sampul lagu pindah ke kanan bila musik juga diputar). Saat fase selesai: bunyi sekali + toast. Istirahat mulai otomatis. Melewati (skip) fase fokus tidak dihitung sebagai sesi.
 
 ### Kalender
-Grid bulan (hari ini lingkaran merah, titik warna kalender) dan agenda hari terpilih dengan jam, judul, lokasi. Data dari app Kalender (iCloud/Google/Exchange yang sudah ditambahkan di Mac), diperbarui langsung. Toast "… mulai 5 menit lagi".
+Tampilan **Bulan** (grid + agenda) atau **Minggu** (7 kolom). Acara dengan tautan Zoom, Google Meet, Teams, Webex, atau FaceTime punya tombol **Gabung** (juga di Dashboard). Grid bulan (hari ini lingkaran merah, titik warna kalender) dan agenda hari terpilih dengan jam, judul, lokasi. Data dari app Kalender (iCloud/Google/Exchange yang sudah ditambahkan di Mac), diperbarui langsung. Toast "… mulai 5 menit lagi".
 - **+ Acara baru** di agenda; klik acara untuk mengubah, klik kanan untuk menghapus.
 - Editor: judul, lokasi, sepanjang hari, mulai/selesai, ulangi, kalender, notifikasi, URL, catatan. Acara berulang menanyakan "acara ini saja" atau "semua berikutnya".
 
@@ -143,7 +154,7 @@ Cek tampilan tanpa izin perekaman layar: `.build/debug/NotchHub --snapshot /tmp/
 - Kustomisasi pintasan keyboard.
 - Widget Dashboard yang bisa diatur ulang.
 - Statistik Screen Time mingguan.
-- Catatan: edit/hapus, folder. Tugas: subtugas, kelola daftar. Kalender: tampilan minggu, tombol gabung rapat.
+- Catatan: edit/hapus, folder. Tugas: subtugas, kelola daftar.
 
 ## Lisensi
 

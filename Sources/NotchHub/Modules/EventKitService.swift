@@ -84,6 +84,7 @@ final class EventKitService: ObservableObject {
     // MARK: Events
 
     private func loadEvents() {
+        if Self.forceGranted { return }   // Snapshot: keep the sample data
         let cal = Calendar.current
         let comps = cal.dateComponents([.year, .month], from: month)
         let first = cal.date(from: comps) ?? Date()
