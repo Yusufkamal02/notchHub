@@ -77,20 +77,24 @@ Semua status izin bisa dilihat dan diatur di **Pengaturan** (ikon roda gigi).
 - Bila adapter gagal, app beralih ke AppleScript untuk Music.app dan Spotify.app.
 
 ### Pomodoro
-Timer fokus 25/5/15 (preset 15/25/45/60 menit atau atur sendiri), target fokus, titik sesi hari ini. Saat berjalan, notch tertutup menampilkan cincin + sisa waktu di kiri (sampul lagu pindah ke kanan bila musik juga diputar). Ada toast + suara saat fase selesai. Istirahat mulai otomatis.
+Timer fokus 25/5/15 (preset 15/25/45/60 menit atau atur sendiri), target fokus, titik sesi hari ini, dan grafik menit fokus 7 hari terakhir. Saat berjalan, notch tertutup menampilkan cincin + sisa waktu di kiri (sampul lagu pindah ke kanan bila musik juga diputar). Saat fase selesai: bunyi sekali + toast. Istirahat mulai otomatis. Melewati (skip) fase fokus tidak dihitung sebagai sesi.
 
 ### Kalender
 Grid bulan (hari ini lingkaran merah, titik warna kalender) dan agenda hari terpilih dengan jam, judul, lokasi. Data dari app Kalender (iCloud/Google/Exchange yang sudah ditambahkan di Mac), diperbarui langsung. Toast "… mulai 5 menit lagi".
+- **+ Acara baru** di agenda; klik acara untuk mengubah, klik kanan untuk menghapus.
+- Editor: judul, lokasi, sepanjang hari, mulai/selesai, ulangi, kalender, notifikasi, URL, catatan. Acara berulang menanyakan "acara ini saja" atau "semua berikutnya".
 
 ### Tugas
-Gaya Pengingat: kotak Hari Ini / Terjadwal / Semua / Ditandai, "Daftar Saya", dan tambah cepat. Tenggat lewat berwarna merah. Semua perubahan langsung tersimpan ke app Pengingat dan tersinkron ke iPhone.
-- **Centang** lingkaran untuk menyelesaikan. Item dicoret dan tetap terlihat sebentar (klik lagi untuk membatalkan), lalu pindah ke bagian **Selesai**. Tombol **Tampilkan selesai** menampilkan tugas yang selesai dalam 30 hari terakhir; klik lingkarannya untuk mengembalikan.
-- **Hapus**: ikon tempat sampah saat kursor di atas baris (atau baris terpilih), klik kanan → **Hapus**, atau pilih baris lalu tekan **⌫**.
-- **Ubah**: klik dua kali untuk mengganti nama (Enter simpan, Esc batal). Klik kanan juga berisi **Tenggat** (Hari ini / Besok / Minggu depan / Tanpa tenggat) dan **Tandai penting**.
-- Catatan: "Ditandai" memakai prioritas, karena tanda (flag) Pengingat tidak dibuka oleh EventKit.
+Gaya Pengingat: kotak Hari Ini / Terjadwal / Semua / Prioritas, "Daftar Saya", dan tambah cepat. Tenggat lewat berwarna merah. Semua perubahan langsung tersimpan ke app Pengingat dan tersinkron ke iPhone.
+- **Tambah cepat** memahami tanggal/jam/ulangi dalam bahasa Indonesia atau Inggris: "Rapat tim besok jam 3 sore", "Bayar listrik tgl 20", "Gym setiap senin jam 6 pagi", "Call mom tomorrow at 7pm". Jadwal yang terbaca tampil sebagai label sebelum Enter.
+- **Detail (ⓘ)**: tanggal, jam (otomatis diberi alarm → notifikasi dari app Pengingat), ulangi, daftar, prioritas rendah/sedang/tinggi, catatan, URL.
+- **Centang** lingkaran untuk menyelesaikan. Item dicoret dan tetap terlihat sebentar (klik lagi untuk membatalkan), lalu pindah ke bagian **Selesai**. Tombol **Tampilkan selesai** menampilkan tugas yang selesai dalam 30 hari terakhir.
+- **Hapus**: ikon tempat sampah saat kursor di atas baris, klik kanan → **Hapus**, atau pilih baris lalu tekan **⌫**.
+- **Ubah nama**: klik dua kali (Enter simpan, Esc batal). Klik kanan juga berisi **Tenggat** dan **Tandai penting**.
+- Catatan: tanda (flag) Pengingat tidak dibuka oleh EventKit, jadi kotak "Prioritas" memakai prioritas.
 
 ### Catatan
-10–12 catatan terbaru dari Notes.app (judul, tanggal, cuplikan), isi catatan terpilih, tombol "Buka di Catatan", dan kolom catatan cepat yang membuat catatan baru. Diperbarui tiap 3 menit di latar belakang.
+30 catatan terbaru dari Notes.app (tanpa "Baru Dihapus"), pencarian judul + isi di semua catatan, isi catatan terpilih, tombol "Buka di Catatan", dan kolom catatan cepat yang membuat catatan baru. Diperbarui tiap 3 menit di latar belakang.
 
 ### Progres Hari
 Persentase hari berjalan, progres jam kerja (bawaan 09.00–18.00), hitung mundur waktu tidur, garis waktu 24 jam berisi acara hari ini dengan garis merah "sekarang", dan tips istirahat mata yang berganti.
@@ -105,7 +109,7 @@ Membaca `iCloud Drive/NotchHub/health.json` yang dikirim iPhone (cincin Gerak/La
 Open-Meteo (gratis, tanpa API key). Kartu gradien ala Apple Weather, suhu, kondisi, tertinggi/terendah, 10 jam ke depan, kelembapan, peluang hujan, UV, dan suhu terasa. Diperbarui tiap 30 menit.
 
 ### Dashboard
-8 widget: acara berikutnya, Pomodoro, Now Playing, Progres Hari, Tugas, Kesehatan, Cuaca. Klik widget untuk membuka modulnya.
+Widget: acara berikutnya, Pomodoro, Now Playing, Progres Hari, Tugas (pengingat hari ini bisa langsung dicentang), Kesehatan, Cuaca. Klik widget untuk membuka modulnya.
 
 ### Pintasan
 Daftar semua pintasan keyboard global (diambil dari pintasan yang benar-benar terdaftar) dan gestur di dalam notch.
@@ -119,7 +123,7 @@ Bahasa Indonesia/English, buka saat hover, buka saat login (app perlu ada di /Ap
 Sources/NotchHub/
   App/       main.swift (menu bar, hotkey), Snapshot.swift (render offscreen untuk cek tampilan)
   Notch/     panel notch, bentuk, state, header & tab
-  Modules/   Pomodoro, Kalender/Tugas (EventKit), Catatan, Progres Hari, Screen Time,
+  Modules/   Pomodoro, Kalender/Tugas (EventKit, editor, QuickParse), Catatan, Progres Hari, Screen Time,
              Kesehatan, Cuaca, Dashboard, Pintasan & Pengaturan
   Rak/       ClipboardStore, PasteService, DragSource, RakView
   Media/     NowPlayingService, LyricsService, MediaView
@@ -138,4 +142,5 @@ Cek tampilan tanpa izin perekaman layar: `.build/debug/NotchHub --snapshot /tmp/
 
 - Kustomisasi pintasan keyboard.
 - Widget Dashboard yang bisa diatur ulang.
-- Statistik Pomodoro & Screen Time mingguan.
+- Statistik Screen Time mingguan.
+- Catatan: edit/hapus, folder. Tugas: subtugas, kelola daftar. Kalender: tampilan minggu, tombol gabung rapat.
