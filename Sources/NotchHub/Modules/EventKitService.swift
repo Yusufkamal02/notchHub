@@ -237,9 +237,10 @@ final class EventKitService: ObservableObject {
 
     /// Quick add from the field: understands "besok jam 3", "setiap senin", etc.
     @discardableResult
-    func addReminder(_ title: String, list: EKCalendar?, dueToday: Bool) -> EKReminder? {
+    func addReminder(_ title: String, list: EKCalendar?, dueToday: Bool, priority: PriorityOption = .none) -> EKReminder? {
         let p = QuickParse.parse(title)
         var d = ReminderDraft()
+        d.priority = p.priority != 0 ? PriorityOption.from(p.priority) : priority
         d.title = p.title
         d.listID = list?.calendarIdentifier
         d.repeatRule = p.repeatRule

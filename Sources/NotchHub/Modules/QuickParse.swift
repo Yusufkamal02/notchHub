@@ -8,6 +8,8 @@ struct QuickParse {
     var date: Date?
     var hasTime = false
     var repeatRule: RepeatOption = .none
+    /// EventKit priority: 0 none, 1 high, 5 medium, 9 low ("!!!", "penting", "prioritas tinggi"…).
+    var priority = 0
 
     var isScheduled: Bool { date != nil }
 
@@ -44,6 +46,13 @@ struct QuickParse {
         ]
         let dayNames = weekdays.keys.sorted { $0.count > $1.count }.joined(separator: "|")
         let monthNames = months.keys.sorted { $0.count > $1.count }.joined(separator: "|")
+
+        // Priority: "!!!", "!!", "!", "penting", "urgent", "prioritas tinggi", "high priority"…
+        var prio = 0
+        if take(#"(?<!\S)!!!(?!\S)|\b(?:prioritas tinggi|high priority|sangat penting|urgent|mendesak)\b"#) != nil { prio = 1 }
+        else if take(#"(?<!\S)!!(?!\S)|\b(?:prioritas sedang|medium priority)\b"#) != nil { prio = 5 }
+        else if take(#"(?<!\S)!(?!\S)|\b(?:prioritas rendah|low priority)\b"#) != nil { prio = 9 }
+        else if take(#"\b(?:penting|prioritas|important|priority)\b"#) != nil { prio = 1 }
 
         // Repeat (before weekdays: "setiap minggu" is weekly, not Sunday).
         if take(#"\b(setiap|tiap) hari kerja\b|\bevery weekday\b|\bweekdays\b"#) != nil { rep = .weekdays }
@@ -127,6 +136,7 @@ struct QuickParse {
 
         var result = QuickParse(title: input.trimmingCharacters(in: .whitespacesAndNewlines))
         result.repeatRule = rep
+        result.priority = prio
         if let hour {
             var d = day ?? today
             d = calendar.date(bySettingHour: hour, minute: minute, second: 0, of: d) ?? d
@@ -139,7 +149,7 @@ struct QuickParse {
             result.date = today
         }
 
-        if result.date != nil || rep != .none {
+        if result.date != nil || rep != .none || prio != 0 {
             var t = text.replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
             // Connectors left dangling at the end: "Rapat pada", "Call mom on".
             t = t.replacingOccurrences(of: #"(\s+(pada|di|on|at|by|untuk|,|-))+\s*$"#, with: "",

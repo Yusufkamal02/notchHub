@@ -192,10 +192,13 @@ struct TasksModuleView: View {
     }
 
     private func scheduleHint(_ p: QuickParse) -> String {
+        let prio = p.priority != 0 ? PriorityOption.from(p.priority) : (filter == .priority ? .high : .none)
+        let marks = prio == .none ? "" : "\(prio.marks) "
+        guard p.isScheduled else { return marks + tr("Prioritas \(prio.title.lowercased())", "\(prio.title) priority") }
         var d = ReminderDraft()
         d.date = p.date ?? Date(); d.hasTime = p.hasTime
         let base = scheduleText(d)
-        return p.repeatRule == .none ? base : "\(base) · \(p.repeatRule.title)"
+        return marks + (p.repeatRule == .none ? base : "\(base) · \(p.repeatRule.title)")
     }
 
     /// Opens the details editor for a new reminder, prefilled from the quick-add field.
@@ -206,10 +209,16 @@ struct TasksModuleView: View {
         d.repeatRule = p.repeatRule
         if let date = p.date {
             d.hasDate = true; d.hasTime = p.hasTime; d.date = date
-        } else if filter == .today || filter == .scheduled {
+        } else if filter == .scheduled {
+            // Scheduled: start from the next full hour, with an alert.
+            let cal = Calendar.current
+            let next = cal.date(byAdding: .hour, value: 1, to: Date())!
+            d.hasDate = true; d.hasTime = true
+            d.date = cal.date(bySettingHour: cal.component(.hour, from: next), minute: 0, second: 0, of: next) ?? next
+        } else if filter == .today {
             d.hasDate = true
         }
-        if filter == .priority { d.priority = .high }
+        if p.priority != 0 { d.priority = PriorityOption.from(p.priority) } else if filter == .priority { d.priority = .high }
         newTitle = ""
         ui.draft = d
     }
@@ -246,11 +255,18 @@ struct TasksModuleView: View {
                         .font(.system(size: 13))
                         .focused($addFocused)
                         .onSubmit {
-                            ek.addReminder(newTitle, list: targetList, dueToday: filter == .today || filter == .scheduled)
+                            // In "Terjadwal" without a date in the text, ask for the date/time.
+                            if filter == .scheduled, !parsed.isScheduled,
+                               !newTitle.trimmingCharacters(in: .whitespaces).isEmpty {
+                                openNewEditor(parsed); return
+                            }
+                            // Each smart list keeps what's added in it visible there, like Reminders.
+                            ek.addReminder(newTitle, list: targetList, dueToday: filter == .today || filter == .scheduled,
+                                           priority: filter == .priority ? .high : .none)
                             newTitle = ""
                         }
-                    if parsed.isScheduled {
-                        Label(scheduleHint(parsed), systemImage: parsed.repeatRule == .none ? "calendar" : "repeat")
+                    if parsed.isScheduled || parsed.priority != 0 || filter == .priority {
+                        Label(scheduleHint(parsed), systemImage: !parsed.isScheduled ? "exclamationmark.circle" : (parsed.repeatRule == .none ? "calendar" : "repeat"))
                             .font(.system(size: 11, weight: .semibold))
                             .foregroundStyle(color(filter))
                             .padding(.horizontal, 7).padding(.vertical, 2)

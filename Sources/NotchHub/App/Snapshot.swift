@@ -16,6 +16,9 @@ enum Snapshot {
         seed()
         AppDelegate.registerHotKeys()   // real entries for the Pintasan module
         EventKitService.forceGranted = true
+        // Renders flip saved settings (week mode); put the user's values back on exit.
+        let savedWeekMode = CalendarUIState.shared.weekMode
+        atexit_b { CalendarUIState.shared.weekMode = savedWeekMode; UserDefaults.standard.synchronize() }
         if ProcessInfo.processInfo.environment["SNAP_LONG"] != nil { seedLongEventKit() }
 
         let model = NotchController.shared.model
