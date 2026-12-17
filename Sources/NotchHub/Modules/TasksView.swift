@@ -63,7 +63,8 @@ final class TasksUIState: ObservableObject {
 struct TasksModuleView: View {
     @ObservedObject var ek = EventKitService.shared
     @ObservedObject var ui = TasksUIState.shared
-    @Local private var filter: TaskFilter = .today
+    /// Opens on "Semua": every open task, each tagged Hari ini / Terjadwal / Prioritas.
+    @Local private var filter: TaskFilter = .all
     @Local private var newTitle = ""
     @FocusState private var addFocused: Bool
 
@@ -101,7 +102,7 @@ struct TasksModuleView: View {
     private func color(_ f: TaskFilter) -> Color {
         switch f {
         case .today: return Theme.accent
-        case .scheduled: return Theme.red
+        case .scheduled: return TaskKind.scheduled.color
         case .all: return Color(white: 0.45)
         case .priority: return Theme.orange
         case .list(let id): return ek.reminderLists.first { $0.calendarIdentifier == id }?.swiftColor ?? Theme.accent
@@ -230,6 +231,15 @@ struct TasksModuleView: View {
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
                     Text(title(filter)).font(.system(size: 18, weight: .bold)).foregroundStyle(color(filter))
+                    if filter == .all {
+                        HStack(spacing: 4) {
+                            ForEach([TaskKind.overdue, .today, .scheduled, .priority], id: \.self) { k in
+                                let n = rows.filter { TaskKind.kinds(of: $0).contains(k) }.count
+                                if n > 0 { k.legend(n) }
+                            }
+                        }
+                        .padding(.leading, 4)
+                    }
                     Spacer()
                     Text(tr("\(ek.completedToday) selesai hari ini", "\(ek.completedToday) done today"))
                         .font(.system(size: 11.5)).foregroundStyle(Theme.secondary)
@@ -411,7 +421,11 @@ struct ReminderRow: View {
                 .buttonStyle(.plain)
                 .help(tr("Hapus", "Delete"))
             }
+            if !isDone {
+                ForEach(TaskKind.kinds(of: reminder), id: \.self) { $0.badge }
+            }
             Text(reminder.calendar.title).font(.system(size: 10.5)).foregroundStyle(color.opacity(0.8))
+                .lineLimit(1).frame(maxWidth: 90, alignment: .trailing)
         }
         .padding(.vertical, 6)
         .padding(.horizontal, 6)
@@ -460,5 +474,71 @@ struct ReminderRow: View {
         if cal.isDateInTomorrow(d) { return tr("Besok", "Tomorrow") + time }
         if cal.isDateInYesterday(d) { return tr("Kemarin", "Yesterday") + time }
         return d.formatted("EEEdMMM") + time
+    }
+}
+
+/// What kind of task a row is, shown as small coloured tags (same colours as the tiles):
+/// Terlambat (red), Hari ini (blue), Terjadwal (red outline), Prioritas (orange).
+/// A task without a date or priority gets no tag ("normal").
+enum TaskKind: Hashable {
+    case overdue, today, scheduled, priority
+
+    static func kinds(of r: EKReminder) -> [TaskKind] {
+        var out: [TaskKind] = []
+        if let due = EventKitService.dueDate(r) {
+            let cal = Calendar.current
+            let hasTime = r.dueDateComponents?.hour != nil
+            if hasTime ? due < Date() : due < cal.startOfDay(for: Date()) { out.append(.overdue) }
+            else if cal.isDateInToday(due) { out.append(.today) }
+            else { out.append(.scheduled) }
+        }
+        if r.priority > 0 { out.append(.priority) }
+        return out
+    }
+
+    var title: String {
+        switch self {
+        case .overdue: return tr("Terlambat", "Overdue")
+        case .today: return tr("Hari ini", "Today")
+        case .scheduled: return tr("Terjadwal", "Scheduled")
+        case .priority: return tr("Prioritas", "Priority")
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .overdue: return "exclamationmark.circle.fill"
+        case .today: return "calendar.circle.fill"
+        case .scheduled: return "calendar.badge.clock"
+        case .priority: return "flag.fill"
+        }
+    }
+
+    var color: Color {
+        switch self {
+        case .overdue: return Theme.red
+        case .today: return Theme.accent
+        case .scheduled: return Color(red: 0.75, green: 0.35, blue: 0.95)
+        case .priority: return Theme.orange
+        }
+    }
+
+    var badge: some View {
+        Label(title, systemImage: icon)
+            .font(.system(size: 10, weight: .semibold))
+            .foregroundStyle(color)
+            .padding(.horizontal, 6).padding(.vertical, 2)
+            .background(Capsule().fill(color.opacity(0.16)))
+            .lineLimit(1).fixedSize()
+    }
+
+    func legend(_ n: Int) -> some View {
+        HStack(spacing: 3) {
+            Circle().fill(color).frame(width: 6, height: 6)
+            Text("\(title) \(n)").font(.system(size: 10.5, weight: .medium)).foregroundStyle(Theme.secondary)
+        }
+        .padding(.horizontal, 5).padding(.vertical, 2)
+        .background(Capsule().fill(Color.white.opacity(0.05)))
+        .fixedSize()
     }
 }

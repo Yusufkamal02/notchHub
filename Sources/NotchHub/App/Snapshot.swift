@@ -252,13 +252,17 @@ enum Snapshot {
             return e
         }.sorted { $0.startDate < $1.startDate }
         let list = EKCalendar(for: .reminder, eventStore: ek.store); list.title = "Pengingat"; list.color = .systemOrange
-        let rTitles: [(String, Int?, Int)] = [("Kirim laporan Q4", 15, 1), ("Bayar tagihan listrik", nil, 0),
-                                               ("Telepon ibu", 19, 0), ("Beli kopi", nil, 0)]
-        ek.reminders = rTitles.map { t, h, prio in
+        // (title, days from today or nil = no date, hour, priority)
+        let rTitles: [(String, Int?, Int?, Int)] = [("Kirim laporan Q4", 0, 15, 1), ("Bayar tagihan listrik", -1, nil, 0),
+                                                     ("Telepon ibu", 0, 19, 0), ("Presentasi klien", 2, 10, 5),
+                                                     ("Beli kopi", nil, nil, 0), ("Perpanjang SIM", 9, nil, 0)]
+        ek.reminders = rTitles.map { t, day, h, prio in
             let r = EKReminder(eventStore: ek.store); r.calendar = list; r.title = t; r.priority = prio
-            var due = c.dateComponents([.year, .month, .day], from: Date()); due.calendar = c
-            if let h { due.hour = h; due.minute = 0 }
-            r.dueDateComponents = due
+            if let day {
+                var due = c.dateComponents([.year, .month, .day], from: c.date(byAdding: .day, value: day, to: Date())!); due.calendar = c
+                if let h { due.hour = h; due.minute = 0 }
+                r.dueDateComponents = due
+            }
             return r
         }
         var w = WeatherNow()

@@ -96,7 +96,7 @@ Tampilan **Bulan** (grid + agenda) atau **Minggu** (7 kolom). Acara dengan tauta
 - Editor: judul, lokasi, sepanjang hari, mulai/selesai, ulangi, kalender, notifikasi, URL, catatan. Acara berulang menanyakan "acara ini saja" atau "semua berikutnya".
 
 ### Tugas
-Gaya Pengingat: kotak Hari Ini / Terjadwal / Semua / Prioritas, "Daftar Saya", dan tambah cepat. Tenggat lewat berwarna merah. Semua perubahan langsung tersimpan ke app Pengingat dan tersinkron ke iPhone.
+Gaya Pengingat: kotak Hari Ini / Terjadwal / Semua / Prioritas, "Daftar Saya", dan tambah cepat. Modul dibuka di **Semua**, dan tiap baris diberi label berwarna: **Terlambat** (merah), **Hari ini** (biru), **Terjadwal** (ungu), **Prioritas** (oranye); tugas tanpa label adalah tugas biasa. Jumlah tiap jenis tampil di samping judul. Tenggat lewat berwarna merah. Semua perubahan langsung tersimpan ke app Pengingat dan tersinkron ke iPhone.
 - **Tambah cepat** memahami tanggal/jam/ulangi dalam bahasa Indonesia atau Inggris: "Rapat tim besok jam 3 sore", "Bayar listrik tgl 20", "Gym setiap senin jam 6 pagi", "Call mom tomorrow at 7pm". Jadwal yang terbaca tampil sebagai label sebelum Enter.
 - **Detail (ⓘ)**: tanggal, jam (otomatis diberi alarm → notifikasi dari app Pengingat), ulangi, daftar, prioritas rendah/sedang/tinggi, catatan, URL.
 - **Centang** lingkaran untuk menyelesaikan. Item dicoret dan tetap terlihat sebentar (klik lagi untuk membatalkan), lalu pindah ke bagian **Selesai**. Tombol **Tampilkan selesai** menampilkan tugas yang selesai dalam 30 hari terakhir.
