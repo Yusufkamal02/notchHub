@@ -4,6 +4,8 @@
 #   ./build.sh run      build, then (re)start the app
 #   ./build.sh debug    debug build
 #   ./build.sh install  build, copy to /Applications, then (re)start it from there
+#   ./build.sh dmg      universal (Apple silicon + Intel) build, ad-hoc signed, packed into
+#                       build/NotchHub-<version>.dmg for other Macs
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -25,6 +27,16 @@ log() { printf '\033[1;34m==>\033[0m %s\n' "$*"; }
 log "swift build ($CONFIG)"
 swift build -c "$CONFIG" --arch arm64
 BIN="$(swift build -c "$CONFIG" --arch arm64 --show-bin-path)/NotchHub"
+if [[ "${1:-}" == "dmg" ]]; then
+  # Intel slice too, so the DMG runs on any Mac with macOS 14+.
+  log "swift build ($CONFIG, x86_64)"
+  # Own scratch path: both arches would otherwise share one output folder.
+  swift build -c "$CONFIG" --arch x86_64 --scratch-path "$ROOT/.build-x86_64"
+  BIN_X86="$(swift build -c "$CONFIG" --arch x86_64 --scratch-path "$ROOT/.build-x86_64" --show-bin-path)/NotchHub"
+  mkdir -p "$OUT"
+  lipo -create "$BIN" "$BIN_X86" -output "$OUT/NotchHub-universal"
+  BIN="$OUT/NotchHub-universal"
+fi
 
 # 2. MediaRemoteAdapter.framework (compiled with clang, no CMake needed) --------
 newest_src=$(find "$ADAPTER_SRC/src" "$ADAPTER_SRC/include" -type f -newer "$FW_BUILD/Versions/A/MediaRemoteAdapter" 2>/dev/null | head -1 || true)
@@ -90,7 +102,9 @@ ensure_identity() {
 }
 
 SIGN_ARGS=(--sign -)
-if ensure_identity 2>/dev/null && security unlock-keychain -p "$KC_PASS" "$KEYCHAIN" 2>/dev/null; then
+if [[ "${1:-}" == "dmg" ]]; then
+  : # Other Macs don't know the local identity: ship ad-hoc signed.
+elif ensure_identity 2>/dev/null && security unlock-keychain -p "$KC_PASS" "$KEYCHAIN" 2>/dev/null; then
   SIGN_ARGS=(--keychain "$KEYCHAIN" --sign "$IDENTITY")
 else
   log "warning: falling back to ad-hoc signing (Accessibility may need re-granting after each build)"
@@ -114,4 +128,19 @@ if [[ "${1:-}" == "run" ]]; then
   pkill -x NotchHub 2>/dev/null && sleep 0.5 || true
   open "$APP"
   log "NotchHub started"
+fi
+
+if [[ "${1:-}" == "dmg" ]]; then
+  VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Contents/Info.plist")"
+  DMG="$OUT/NotchHub-$VERSION.dmg"
+  STAGE="$OUT/dmg-stage"
+  log "packing $DMG"
+  rm -rf "$STAGE" "$DMG"
+  mkdir -p "$STAGE"
+  cp -R "$APP" "$STAGE/"
+  ln -s /Applications "$STAGE/Applications"
+  cp "$ROOT/docs/install.md" "$STAGE/Cara Install.txt"
+  hdiutil create -volname "NotchHub $VERSION" -srcfolder "$STAGE" -fs HFS+ -format UDZO -ov "$DMG" >/dev/null
+  rm -rf "$STAGE"
+  log "built $DMG ($(du -h "$DMG" | cut -f1 | xargs))"
 fi

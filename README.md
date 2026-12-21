@@ -34,6 +34,14 @@ Yang dilakukan `build.sh`:
 3. Menyusun `NotchHub.app` (Info.plist: `LSUIElement`, `NSAppleEventsUsageDescription`, tanpa sandbox).
 4. Menandatangani app dengan identitas lokal **“NotchHub Local Signing”** yang disimpan di keychain khusus `.signing/` (bukan keychain login Anda). Karena tanda tangannya tetap sama, izin Aksesibilitas **tidak hilang** setiap kali build ulang. Jika folder `.signing/` dihapus, identitas baru dibuat dan izin perlu diberikan sekali lagi.
 
+## Bagikan ke Mac lain (.dmg)
+
+```bash
+./build.sh dmg      # → build/NotchHub-<versi>.dmg (Apple silicon + Intel, macOS 14+)
+```
+
+DMG berisi NotchHub.app, pintasan ke folder Applications, dan `Cara Install.txt` ([docs/install.md](docs/install.md)). App ditandatangani ad-hoc, jadi saat pertama dibuka di Mac lain macOS akan menahannya; penerima cukup membuka **Pengaturan Sistem → Privasi & Keamanan → Tetap Buka** sekali. Untuk menghilangkan peringatan itu sepenuhnya perlu akun Apple Developer (Developer ID + notarisasi).
+
 ## Izin yang diperlukan
 
 Setiap izin baru diminta saat modulnya pertama kali dibuka.
