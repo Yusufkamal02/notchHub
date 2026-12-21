@@ -9,7 +9,12 @@ struct ReminderEditor: View {
     @FocusState private var titleFocused: Bool
 
     private var binding: Binding<ReminderDraft> {
-        Binding(get: { ui.draft ?? ReminderDraft() }, set: { ui.draft = $0 })
+        Binding(get: { ui.draft ?? ReminderDraft() }, set: { new in
+            // A focused text field commits its text when the editor closes (Cancel, Save,
+            // Esc). Without this guard that late write brought a closed editor back.
+            guard let cur = ui.draft, cur.id == new.id else { return }
+            ui.draft = new
+        })
     }
 
     private var isNew: Bool { ui.draft?.id == nil }
@@ -19,15 +24,23 @@ struct ReminderEditor: View {
             ?? ek.store.defaultCalendarForNewReminders()?.swiftColor ?? Theme.accent
     }
 
+    /// Ends any text editing first, so a focused field commits into the draft that is
+    /// still open, then closes the editor.
+    private func closeEditor() {
+        NotchController.shared.panel?.makeFirstResponder(nil)
+        ui.draft = nil
+    }
+
     var body: some View {
         let d = binding
         Card(padding: 12) {
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
-                    Button { ui.draft = nil } label: {
+                    Button { closeEditor() } label: {
                         Label(tr("Batal", "Cancel"), systemImage: "chevron.left")
                             .font(.system(size: 12, weight: .semibold))
                     }
+                    .padding(.vertical, 4).padding(.trailing, 8).contentShape(Rectangle())
                     .buttonStyle(.plain).foregroundStyle(listColor)
                     Spacer()
                     Text(isNew ? tr("Pengingat Baru", "New Reminder") : tr("Detail", "Details"))
@@ -115,7 +128,7 @@ struct ReminderEditor: View {
             }
         }
         .onAppear { if isNew { DispatchQueue.main.async { titleFocused = true } } }
-        .onExitCommand { ui.draft = nil }
+        .onExitCommand { closeEditor() }
     }
 
     private func save() {
