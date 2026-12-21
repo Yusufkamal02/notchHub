@@ -450,10 +450,10 @@ final class NotchController {
             if e.keyCode == 53 { // Esc
                 if TasksUIState.shared.editingID != nil { return e } // cancels the inline rename
                 if self.model.module == .tasks, TasksUIState.shared.draft != nil {   // closes the details editor
-                    TasksUIState.shared.draft = nil; return nil
+                    self.panel.makeFirstResponder(nil); TasksUIState.shared.draft = nil; return nil
                 }
                 if self.model.module == .calendar, CalendarUIState.shared.draft != nil {
-                    CalendarUIState.shared.draft = nil; return nil
+                    self.panel.makeFirstResponder(nil); CalendarUIState.shared.draft = nil; return nil
                 }
                 self.collapse()
                 return nil

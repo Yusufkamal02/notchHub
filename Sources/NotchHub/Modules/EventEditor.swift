@@ -21,7 +21,12 @@ struct EventEditor: View {
     @FocusState private var titleFocused: Bool
 
     private var binding: Binding<EventDraft> {
-        Binding(get: { ui.draft ?? EventDraft(day: Date()) }, set: { ui.draft = $0 })
+        Binding(get: { ui.draft ?? EventDraft(day: Date()) }, set: { new in
+            // A focused text field commits its text when the editor closes (Cancel, Save,
+            // Esc). Without this guard that late write brought a closed editor back.
+            guard let cur = ui.draft, cur.event === new.event else { return }
+            ui.draft = new
+        })
     }
 
     private var isNew: Bool { ui.draft?.event == nil }
@@ -31,14 +36,22 @@ struct EventEditor: View {
         ek.store.calendar(withIdentifier: ui.draft?.calendarID ?? "")?.swiftColor ?? Theme.red
     }
 
+    /// Ends any text editing first, so a focused field commits into the draft that is
+    /// still open, then closes the editor.
+    private func closeEditor() {
+        NotchController.shared.panel?.makeFirstResponder(nil)
+        ui.draft = nil
+    }
+
     var body: some View {
         let d = binding
         Card(padding: 12) {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 10) {
-                    Button { ui.draft = nil } label: {
+                    Button { closeEditor() } label: {
                         Label(tr("Batal", "Cancel"), systemImage: "chevron.left").font(.system(size: 12, weight: .semibold))
                     }
+                    .padding(.vertical, 4).padding(.trailing, 8).contentShape(Rectangle())
                     .buttonStyle(.plain).foregroundStyle(calColor)
                     Spacer()
                     Text(isNew ? tr("Acara Baru", "New Event") : (readOnly ? tr("Acara (hanya baca)", "Event (read-only)") : tr("Ubah Acara", "Edit Event")))
