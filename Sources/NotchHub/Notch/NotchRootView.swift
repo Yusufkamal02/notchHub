@@ -7,9 +7,25 @@ struct NotchRootView: View {
 
     var body: some View {
         let size = model.currentSize
+        VStack(spacing: NotchModel.dockGap) {
+            shape(size: size)
+            if model.mode == .expanded {
+                DockView().transition(.dock)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .environment(\.colorScheme, .dark)
+        .id(settings.language) // re-render strings when the language changes
+    }
+
+    private func shape(size: CGSize) -> some View {
         ZStack(alignment: .top) {
-            NotchShape(bottomRadius: model.cornerRadius)
-                .fill(Theme.background)
+            NotchBackground(expanded: model.mode == .expanded)
+                .clipShape(NotchShape(bottomRadius: model.cornerRadius))
+                .overlay(
+                    NotchShape(bottomRadius: model.cornerRadius)
+                        .stroke(Color.white.opacity(model.mode == .expanded ? 0.07 : 0), lineWidth: 1)
+                )
                 .overlay(
                     NotchShape(bottomRadius: model.cornerRadius)
                         .stroke(model.dropTargeted ? Theme.accent : .clear, lineWidth: 2)
@@ -44,9 +60,6 @@ struct NotchRootView: View {
                 NotchController.shared.expand(module: .rak)
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .environment(\.colorScheme, .dark)
-        .id(settings.language) // re-render strings when the language changes
     }
 }
 
@@ -278,31 +291,26 @@ struct HeaderView: View {
             .transaction { $0.animation = nil }
             Spacer(minLength: 20)
 
-            HStack(spacing: 2) {
-                ForEach(AppSettings.shared.visibleModules) { m in
-                    let selected = model.module == m
-                    ZStack {
-                        Capsule().fill(selected ? Color.white : Color.clear)
-                        TabIcon(name: m.icon, color: selected ? .black : NSColor(white: 0.62, alpha: 1))
-                    }
-                    .frame(width: 30, height: 26)
-                    .contentShape(Capsule())
-                    .onTapGesture { NotchController.shared.setModule(m) }
-                    .id("\(m.rawValue)-\(selected)")
-                    .help(m.title)
+            HStack(spacing: 8) {
+                HeaderIconButton(icon: "checklist.checked", help: tr("Pengingat baru", "New reminder")) {
+                    NotchController.shared.setModule(.tasks)
+                    var d = ReminderDraft(); d.hasDate = true
+                    TasksUIState.shared.draft = d
+                }
+                HeaderIconButton(icon: "calendar.badge.plus", help: tr("Acara baru", "New event")) {
+                    NotchController.shared.setModule(.calendar)
+                    CalendarUIState.shared.draft = EventDraft(day: Date())
+                }
+                HeaderIconButton(icon: "gearshape.fill", help: L.t("module.settings")) {
+                    NotchController.shared.setModule(.settings)
                 }
             }
-            .padding(3)
-            .background(Capsule().fill(Theme.card))
-
-            Button { NotchController.shared.collapse() } label: {
-                Image(systemName: "chevron.up")
-                    .font(.system(size: 12, weight: .bold))
-                    .foregroundStyle(Theme.secondary)
-                    .frame(width: 28, height: 28)
-                    .background(Circle().fill(Theme.card))
+            HeaderWeather()
+                .padding(.leading, 6)
+            HeaderIconButton(icon: "chevron.up", help: tr("Tutup", "Close")) {
+                NotchController.shared.collapse()
             }
-            .buttonStyle(.plain)
+            .padding(.leading, 4)
         }
         .frame(height: 44)
     }
@@ -331,17 +339,18 @@ struct ComingSoonView: View {
 struct TabIcon: View {
     let name: String
     let color: NSColor
+    var size: CGFloat = 12.5
 
     var body: some View {
-        Image(nsImage: Self.image(name, color))
+        Image(nsImage: Self.image(name, color, size))
     }
 
     private static var cache: [String: NSImage] = [:]
 
-    static func image(_ name: String, _ color: NSColor) -> NSImage {
-        let key = "\(name)|\(color)"
+    static func image(_ name: String, _ color: NSColor, _ size: CGFloat = 12.5) -> NSImage {
+        let key = "\(name)|\(color)|\(size)"
         if let img = cache[key] { return img }
-        let config = NSImage.SymbolConfiguration(pointSize: 12.5, weight: .semibold)
+        let config = NSImage.SymbolConfiguration(pointSize: size, weight: .semibold)
             .applying(.init(paletteColors: [color]))
         let img = NSImage(systemSymbolName: name, accessibilityDescription: nil)?
             .withSymbolConfiguration(config) ?? NSImage()

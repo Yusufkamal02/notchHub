@@ -177,6 +177,21 @@ final class NotchController {
     /// Where the black shape is (or is heading to) on screen.
     var shapeFrame: NSRect { rect(for: model.currentSize) }
 
+    /// The floating dock under the open notch (nil while closed).
+    var dockFrame: NSRect? {
+        guard model.mode == .expanded else { return nil }
+        let s = shapeFrame, d = model.dockSize
+        return NSRect(x: (s.midX - d.width / 2).rounded(), y: s.minY - NotchModel.dockGap - d.height,
+                      width: d.width.rounded(), height: d.height)
+    }
+
+    /// Whether a screen point is on something NotchHub draws (the shape or the dock).
+    func isOnNotch(_ point: NSPoint, inset: CGFloat = 0) -> Bool {
+        if shapeFrame.insetBy(dx: inset, dy: inset).contains(point) { return true }
+        if let d = dockFrame, d.insetBy(dx: inset, dy: inset).contains(point) { return true }
+        return false
+    }
+
     /// The panel never moves or resizes: it is as big as the largest state, pinned to the
     /// top centre of the screen, and the black shape grows and shrinks inside it in
     /// SwiftUI. So there is no window-frame animation that could fight the spring.
@@ -184,7 +199,7 @@ final class NotchController {
         let maxHeight = Module.allCases.map(\.height).max() ?? 440
         let wings = model.notchSize.width + NotchModel.wingWidth * 2
         return CGSize(width: max(NotchModel.expandedWidth, model.toastSize.width, wings),
-                      height: max(maxHeight, model.toastSize.height))
+                      height: max(maxHeight + NotchModel.dockGap + NotchModel.dockHeight + 24, model.toastSize.height))
     }
 
     private func layoutWindow() {
@@ -197,7 +212,7 @@ final class NotchController {
     /// clicks on a slimmed or hidden pill.
     func updateMousePassthrough(at point: NSPoint = NSEvent.mouseLocation) {
         let idlePill = model.mode == .collapsed && model.pillStyle != .full
-        let ignore = idlePill || !shapeFrame.insetBy(dx: -2, dy: -2).contains(point)
+        let ignore = idlePill || !isOnNotch(point, inset: -2)
         if panel.ignoresMouseEvents != ignore { panel.ignoresMouseEvents = ignore }
     }
 
@@ -436,7 +451,7 @@ final class NotchController {
         // Click outside (in another app) closes the expanded notch.
         if let m = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown], handler: { [weak self] _ in
             guard let self, self.isExpanded, !self.isDraggingOut else { return }
-            if !self.shapeFrame.contains(NSEvent.mouseLocation) { self.collapse(restoreFocus: false) }
+            if !self.isOnNotch(NSEvent.mouseLocation) { self.collapse(restoreFocus: false) }
         }) { monitors.append(m) }
 
         // Any click inside pins the notch open (so hover-exit doesn't close it mid-drag).
@@ -471,7 +486,11 @@ final class NotchController {
         relocate()
         updateReveal(at: NSEvent.mouseLocation)
         updateMousePassthrough()
-        let inside = shapeFrame.insetBy(dx: -2, dy: -2).contains(NSEvent.mouseLocation)
+        // The gap between shape and dock counts as inside, so moving down to the dock
+        // never closes a hover-opened notch.
+        var zone = shapeFrame
+        if let d = dockFrame { zone = zone.union(d) }
+        let inside = zone.insetBy(dx: -2, dy: -2).contains(NSEvent.mouseLocation)
         guard inside != mouseInside else { return }
         mouseInside = inside
         hoverWork?.cancel()

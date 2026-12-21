@@ -99,6 +99,17 @@ final class NotchModel: ObservableObject {
     func contentHeight(for m: Module) -> CGFloat { m.height - (notchSize.height + 2) - Self.headerHeight }
     static let wingWidth: CGFloat = 84
 
+    // Floating dock under the open notch.
+    static let dockHeight: CGFloat = 46
+    static let dockGap: CGFloat = 10
+    static let dockIconWidth: CGFloat = 40
+    static let dockSpacing: CGFloat = 4
+    static let dockPadding: CGFloat = 8
+    static func dockWidth(count: Int) -> CGFloat {
+        CGFloat(count) * dockIconWidth + CGFloat(max(0, count - 1)) * dockSpacing + dockPadding * 2
+    }
+    var dockSize: CGSize { CGSize(width: Self.dockWidth(count: AppSettings.shared.visibleModules.count), height: Self.dockHeight) }
+
     var collapsedSize: CGSize {
         if pillStyle != .full {
             return CGSize(width: (notchSize.width * 0.6).rounded(), height: 5)

@@ -5,7 +5,7 @@ struct DayProgressView: View {
     @EnvironmentObject var settings: AppSettings
     @ObservedObject var ek = EventKitService.shared
 
-    private static let tips: [(String, String)] = [
+    static let tips: [(String, String)] = [
         ("Aturan 20-20-20: setiap 20 menit, lihat sesuatu sejauh 6 meter selama 20 detik.",
          "20-20-20 rule: every 20 minutes, look at something 20 feet away for 20 seconds."),
         ("Kedipkan mata pelan 10 kali untuk melembapkan mata.", "Blink slowly 10 times to refresh your eyes."),

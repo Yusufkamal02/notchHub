@@ -27,7 +27,13 @@ enum Snapshot {
 
         func render(_ name: String, _ configure: () -> Void) {
             configure()
-            let size = model.currentSize
+            var size = model.currentSize
+            if model.mode == .expanded { size.height += NotchModel.dockGap + NotchModel.dockHeight + 8 }
+            let env = ProcessInfo.processInfo.environment
+            let backdrop: AnyView = env["SNAP_WALL"] != nil
+                ? AnyView(LinearGradient(colors: [Color(red: 0.16, green: 0.2, blue: 0.3), Color(red: 0.55, green: 0.42, blue: 0.32)],
+                                         startPoint: .top, endPoint: .bottom))
+                : AnyView(env["SNAP_README"] != nil ? Color.clear : Color(white: 0.75))
             let root = NotchRootView()
                 .environmentObject(model)
                 .environmentObject(AppSettings.shared)
@@ -35,7 +41,7 @@ enum Snapshot {
                 .environmentObject(NowPlayingService.shared)
                 .environmentObject(LyricsService.shared)
                 .frame(width: size.width + 40, height: size.height + 20)
-                .background(ProcessInfo.processInfo.environment["SNAP_README"] != nil ? Color.clear : Color(white: 0.75))
+                .background(backdrop)
             let host = NSHostingView(rootView: root)
             host.frame = NSRect(x: 0, y: 0, width: size.width + 40, height: size.height + 20)
             let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
