@@ -159,6 +159,15 @@ enum Snapshot {
     }
 
     private static func seed() {
+        let now = Date()
+        NotesService.shared.setPreview([
+            NoteItem(id: "n1", title: "Ide konten minggu ini", modified: now.addingTimeInterval(-600),
+                     body: "Ide konten minggu ini\nVideo tips produktivitas pakai NotchHub\nCarousel: 5 kebiasaan pagi\n\nDeadline: Jumat"),
+            NoteItem(id: "n2", title: "Belanja bulanan", modified: now.addingTimeInterval(-86400),
+                     body: "Belanja bulanan\nBeras 5 kg\nTelur\nKopi"),
+            NoteItem(id: "n3", title: "Foto struk kantor", modified: now.addingTimeInterval(-3 * 86400),
+                     body: "Foto struk kantor\nLihat lampiran", attachments: 2),
+        ])
         func swatch(_ color: NSColor, _ symbol: String) -> NSImage {
             let img = NSImage(size: NSSize(width: 300, height: 300))
             img.lockFocus()
