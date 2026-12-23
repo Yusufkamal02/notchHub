@@ -113,7 +113,7 @@ Gaya Pengingat: kotak Hari Ini / Terjadwal / Semua / Prioritas, "Daftar Saya", d
 - Catatan: tanda (flag) Pengingat tidak dibuka oleh EventKit, jadi kotak "Prioritas" memakai prioritas.
 
 ### Catatan
-30 catatan terbaru dari Notes.app (tanpa "Baru Dihapus"), pencarian judul + isi di semua catatan, isi catatan terpilih, tombol "Buka di Catatan", dan kolom catatan cepat yang membuat catatan baru. Diperbarui tiap 3 menit di latar belakang.
+30 catatan terbaru dari Notes.app (tanpa "Baru Dihapus"), pencarian judul + isi di semua catatan, buat catatan baru, edit judul dan isi catatan langsung dari notch (tersimpan otomatis saat pindah catatan atau menutup notch), hapus ke "Baru Dihapus", dan tombol "Buka di Catatan". Catatan berlampiran hanya bisa dibaca supaya lampirannya aman. Diperbarui tiap 3 menit di latar belakang.
 
 ### Progres Hari
 Persentase hari berjalan, progres jam kerja (bawaan 09.00–18.00), hitung mundur waktu tidur, garis waktu 24 jam berisi acara hari ini dengan garis merah "sekarang", dan tips istirahat mata yang berganti.

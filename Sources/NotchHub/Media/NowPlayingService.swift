@@ -83,6 +83,7 @@ final class NowPlayingService: ObservableObject {
     }
 
     func start() {
+        Self.killOrphanedAdapters()
         startAdapter()
         // If the adapter never produces data, poll Music/Spotify via AppleScript.
         fallbackTimer = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { [weak self] _ in
@@ -98,6 +99,23 @@ final class NowPlayingService: ObservableObject {
 
     // MARK: Adapter
 
+    /// Helpers left by an earlier NotchHub that crashed or was killed (their parent is
+    /// launchd now). Ends them so they don't pile up.
+    private static func killOrphanedAdapters() {
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/bin/ps")
+        p.arguments = ["-axo", "pid=,ppid=,command="]
+        let pipe = Pipe(); p.standardOutput = pipe
+        guard (try? p.run()) != nil else { return }
+        let out = String(data: pipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
+        p.waitUntilExit()
+        for line in out.split(separator: "\n") where line.contains("mediaremote-adapter.pl") && line.contains(" stream ") {
+            let f = line.split(separator: " ", maxSplits: 2, omittingEmptySubsequences: true)
+            guard f.count == 3, let pid = Int32(f[0]), f[1] == "1" else { continue }
+            kill(pid, SIGTERM)
+        }
+    }
+
     private func startAdapter() {
         guard let script = scriptURL, let fw = frameworkURL,
               FileManager.default.fileExists(atPath: fw.path) else {
@@ -106,8 +124,16 @@ final class NowPlayingService: ObservableObject {
             return
         }
         let p = Process()
-        p.executableURL = URL(fileURLWithPath: "/usr/bin/perl")
-        p.arguments = [script.path, fw.path, "stream", "--micros", "--debounce=50"]
+        // The helper runs under a tiny shell watchdog that ends it when NotchHub goes away
+        // (crash, force quit) or when the shell itself is terminated; otherwise a perl
+        // process was left behind after every unexpected exit.
+        p.executableURL = URL(fileURLWithPath: "/bin/sh")
+        p.arguments = ["-c", """
+            /usr/bin/perl "$0" "$1" stream --micros --debounce=50 & c=$!
+            trap 'kill $c 2>/dev/null; exit 0' TERM INT HUP
+            while kill -0 \(ProcessInfo.processInfo.processIdentifier) 2>/dev/null && kill -0 $c 2>/dev/null; do sleep 2; done
+            kill $c 2>/dev/null
+            """, script.path, fw.path]
         let pipe = Pipe()
         p.standardOutput = pipe
         p.standardError = FileHandle.nullDevice
