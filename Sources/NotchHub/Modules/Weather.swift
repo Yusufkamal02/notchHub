@@ -153,8 +153,9 @@ final class WeatherService: NSObject, ObservableObject, CLLocationManagerDelegat
             w.hours = out
         }
         lastFetch = Date()
+        let result = w
         await MainActor.run {
-            self.now = w
+            self.now = result
             self.error = nil
             self.loading = false
         }
