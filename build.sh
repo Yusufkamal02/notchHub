@@ -3,7 +3,9 @@
 #   ./build.sh          release build -> build/NotchHub.app
 #   ./build.sh run      build, then (re)start the app
 #   ./build.sh debug    debug build
-#   ./build.sh install  build, copy to /Applications, then (re)start it from there
+#   ./build.sh install  build, copy to /Applications, (re)start it, and keep it running
+#                       (login + restart after a crash, via a LaunchAgent)
+#   ./build.sh uninstall-agent   stop auto-start/keep-alive
 #   ./build.sh dmg      universal (Apple silicon + Intel) build, ad-hoc signed, packed into
 #                       build/NotchHub-<version>.dmg for other Macs
 set -euo pipefail
@@ -116,15 +118,45 @@ codesign --force --sign - "$APP/Contents/Frameworks/MediaRemoteAdapter.framework
 codesign --force "${SIGN_ARGS[@]}" --identifier com.yusufkamal.NotchHub "$APP"
 codesign --verify --deep "$APP" && log "built $APP"
 
+AGENT_LABEL="com.yusufkamal.NotchHub.keepalive"
+AGENT_PLIST="$HOME/Library/LaunchAgents/$AGENT_LABEL.plist"
+GUI="gui/$(id -u)"
+
 if [[ "${1:-}" == "install" ]]; then
+  # Stop the keep-alive agent first, or launchd would restart the old copy mid-install.
+  launchctl bootout "$GUI/$AGENT_LABEL" 2>/dev/null || true
   pkill -x NotchHub 2>/dev/null && sleep 0.5 || true
   rm -rf /Applications/NotchHub.app
   cp -R "$APP" /Applications/
-  open /Applications/NotchHub.app
-  log "installed /Applications/NotchHub.app and started it"
+  # Keep-alive agent: starts NotchHub at login and starts it again whenever it stops
+  # unexpectedly (crash, killed). Quitting from the menu (a normal exit) is respected.
+  mkdir -p "$HOME/Library/LaunchAgents"
+  cat > "$AGENT_PLIST" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>Label</key><string>$AGENT_LABEL</string>
+  <key>ProgramArguments</key><array><string>/Applications/NotchHub.app/Contents/MacOS/NotchHub</string></array>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>
+  <key>ThrottleInterval</key><integer>10</integer>
+  <key>LimitLoadToSessionType</key><string>Aqua</string>
+  <key>ProcessType</key><string>Interactive</string>
+</dict></plist>
+PLIST
+  launchctl bootstrap "$GUI" "$AGENT_PLIST"
+  log "installed /Applications/NotchHub.app; it now starts at login and restarts if it stops"
+fi
+
+if [[ "${1:-}" == "uninstall-agent" ]]; then
+  launchctl bootout "$GUI/$AGENT_LABEL" 2>/dev/null || true
+  rm -f "$AGENT_PLIST"
+  log "keep-alive agent removed"
 fi
 
 if [[ "${1:-}" == "run" ]]; then
+  # A dev run replaces the installed copy until the next login / ./build.sh install.
+  launchctl bootout "$GUI/$AGENT_LABEL" 2>/dev/null || true
   pkill -x NotchHub 2>/dev/null && sleep 0.5 || true
   open "$APP"
   log "NotchHub started"

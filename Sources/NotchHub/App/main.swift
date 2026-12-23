@@ -114,6 +114,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 SelfTest.runIfRequested()
 Snapshot.runIfRequested()
 AnimTest.runIfRequested()
+// One NotchHub at a time: the login item and the keep-alive agent may both start it.
+if let id = Bundle.main.bundleIdentifier,
+   NSRunningApplication.runningApplications(withBundleIdentifier: id)
+       .contains(where: { $0.processIdentifier != ProcessInfo.processInfo.processIdentifier && !$0.isTerminated }) {
+    exit(0)
+}
 let app = NSApplication.shared
 let delegate = AppDelegate()
 app.delegate = delegate
